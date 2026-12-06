@@ -1,0 +1,158 @@
+package com.wordfun.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.util.Locale;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * 内置离线语音包。
+ *
+ * APK 的 assets 里带一个 voice.zip，内含教材 5000 多个单词、内置词、示例句和语法完整句的
+ * 真人级英文音频。第一次启动时在后台解压到私有目录，之后直接播放本地文件。
+ *
+ * 这样做的意义：完全不依赖手机系统的 TTS 引擎。国产手机常常只装了中文音库，
+ * 一旦系统缺英语语音包，TextToSpeech 就一个字也读不出来 —— 本类就是用来绕开这个坑的。
+ */
+public final class VoicePack {
+
+    private static final String ASSET = "voice.zip";
+    private static final String PREFS = "voice_pack";
+    private static final int VERSION = 1;
+
+    private static VoicePack instance;
+
+    private final Context ctx;
+    private final File dir;
+    private MediaPlayer player;
+    private volatile boolean ready = false;
+
+    private VoicePack(Context c) {
+        ctx = c.getApplicationContext();
+        dir = new File(ctx.getFilesDir(), "voice");
+        new Thread(this::unpack, "voice-unpack").start();
+    }
+
+    public static synchronized VoicePack get(Context c) {
+        if (instance == null) instance = new VoicePack(c);
+        return instance;
+    }
+
+    /* ------------------------------------------------------------ 命名规则 */
+
+    /** 文本归一化：与打包脚本完全一致（去首尾空格 + 转小写）。 */
+    private static String key(String text) {
+        return text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** CRC32 十六进制 + .ogg。必须在打包端与运行端保持同一套算法。 */
+    private static String fileName(String text) {
+        CRC32 crc = new CRC32();
+        crc.update(key(text).getBytes(Charset.forName("UTF-8")));
+        return String.format(Locale.US, "%08x.ogg", crc.getValue());
+    }
+
+    /* ------------------------------------------------------------ 解压 */
+
+    private void unpack() {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        try {
+            String[] have = dir.list();
+            if (sp.getInt("version", 0) == VERSION && have != null && have.length > 100) {
+                ready = true;
+                return;
+            }
+            deleteTree(dir);
+            if (!dir.mkdirs() && !dir.isDirectory()) return;
+
+            InputStream raw = ctx.getAssets().open(ASSET);
+            ZipInputStream zin = new ZipInputStream(raw);
+            ZipEntry e;
+            byte[] buf = new byte[16384];
+            int n;
+            while ((e = zin.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String name = new File(e.getName()).getName();
+                File out = new File(dir, name);
+                FileOutputStream fo = new FileOutputStream(out);
+                try {
+                    while ((n = zin.read(buf)) > 0) fo.write(buf, 0, n);
+                } finally {
+                    fo.close();
+                }
+                zin.closeEntry();
+            }
+            zin.close();
+            sp.edit().putInt("version", VERSION).apply();
+            ready = true;
+        } catch (Throwable t) {
+            ready = false;   // 解压失败就退回系统 TTS，不至于崩溃
+        }
+    }
+
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteTree(k);
+        }
+        f.delete();
+    }
+
+    /* ------------------------------------------------------------ 播放 */
+
+    public boolean isReady() {
+        return ready;
+    }
+
+    /** 语音包里是否有这段文本的音频。 */
+    public boolean has(String text) {
+        if (!ready || text == null || text.trim().isEmpty()) return false;
+        return new File(dir, fileName(text)).isFile();
+    }
+
+    /** 播放内置音频；没有对应音频或解压未完成时返回 false。 */
+    public boolean play(String text) {
+        if (!ready || text == null || text.trim().isEmpty()) return false;
+        File f = new File(dir, fileName(text));
+        if (!f.isFile() || f.length() < 100) return false;
+        try {
+            if (player == null) {
+                player = new MediaPlayer();
+                player.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build());
+            }
+            player.reset();
+            player.setDataSource(f.getAbsolutePath());
+            player.prepare();
+            player.start();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public void stop() {
+        try {
+            if (player != null && player.isPlaying()) player.stop();
+        } catch (Throwable ignored) {}
+    }
+
+    public void release() {
+        try {
+            if (player != null) { player.release(); }
+        } catch (Throwable ignored) {}
+        player = null;
+    }
+}

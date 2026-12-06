@@ -109,6 +109,7 @@ public class GameActivity extends Activity {
             case "flash": setupFlash(); break;
             case "bomb": setupBomb(); break;
             case "dictation": setupDictation(); break;
+            case "split": setupSplit(); break;
             default: setupFlip(); break;
         }
     }
@@ -1009,6 +1010,132 @@ public class GameActivity extends Activity {
         area.removeAllViews();
         area.addView(c);
         sayLater(answer, 500);
+    }
+
+    /* ---------------- 11. 拆词小工匠：拆开零件再拼回来 ---------------- */
+
+    private void setupSplit() { correct = 0; round = 1; total = 5; nextSplit(); }
+
+    /** 随机找一个拆得出 2 块以上的词，优先能拆出词缀 / 复合词的。 */
+    private GameWord pickSplittable() {
+        List<GameWord> shuffled = new ArrayList<>(pool);
+        Collections.shuffle(shuffled, RND);
+        GameWord fallback = null;
+        int tried = 0;
+        for (GameWord w : shuffled) {
+            if (++tried > 90) break;
+            if (w.word == null || w.word.length() < 4) continue;
+            if (WordBreak.parts(w.word).size() < 2) continue;
+            if (WordBreak.hasAffix(w.word)) return w;
+            if (fallback == null) fallback = w;
+        }
+        return fallback;
+    }
+
+    private void nextSplit() {
+        if (round > total) { finishGame(correct, total); return; }
+        answered = false;
+        GameWord target = pickSplittable();
+        if (target == null) { finishGame(correct, round - 1); return; }
+
+        final String word = target.word;
+        final List<WordBreak.Part> parts = WordBreak.parts(word);
+        if (parts.size() < 2) { finishGame(correct, round - 1); return; }
+
+        setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
+
+        LinearLayout c = qcard();
+        c.addView(Ui.text(this, "✂️ 按顺序点零件，把这个单词拼出来", 13, MUTED));
+
+        TextView big = Ui.text(this, word, 26, INK);
+        big.setTypeface(null, Typeface.BOLD);
+        big.setGravity(Gravity.CENTER);
+        c.addView(big);
+
+        TextView slot = Ui.text(this, "", 19, PURPLE);
+        slot.setGravity(Gravity.CENTER);
+        c.addView(slot);
+
+        final int[] placed = {0};
+        final int[] wrong = {0};
+
+        final Runnable refresh = () -> {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.size(); i++) {
+                if (i > 0) sb.append("  +  ");
+                sb.append(i < placed[0] ? parts.get(i).text : "▢");
+            }
+            slot.setText(sb.toString());
+        };
+        refresh.run();
+
+        TextView feed = Ui.text(this, "", 13, MUTED);
+        feed.setGravity(Gravity.CENTER);
+        c.addView(feed);
+
+        // 零件打乱后铺开
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < parts.size(); i++) order.add(i);
+        Collections.shuffle(order, RND);
+
+        LinearLayout grid = Ui.row(this);
+        grid.setGravity(Gravity.CENTER);
+        final List<Button> chips = new ArrayList<>();
+        for (int idx : order) {
+            WordBreak.Part p = parts.get(idx);
+            String label = p.note == null || p.note.isEmpty() ? p.text : p.text + "\n" + p.note;
+            Button b = Ui.button(this, label, 0xFFF2EDFF, INK, 15);
+            Ui.round(b, 0xFFF2EDFF, 14);
+            b.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+            b.setOnClickListener(v -> {
+                if (answered || placed[0] >= parts.size()) return;
+                if (idx == placed[0]) {
+                    placed[0]++;
+                    b.setEnabled(false);
+                    b.setTextColor(GREEN);
+                    b.setAlpha(0.55f);
+                    refresh.run();
+                    if (placed[0] == parts.size()) {
+                        answered = true;
+                        boolean perfect = wrong[0] == 0;
+                        if (wrong[0] < 3) correct++;
+                        String note = WordBreak.notes(word);
+                        feed.setTextColor(perfect ? GREEN : AMBER);
+                        feed.setText((perfect ? "✅ 一次就对！" : "✅ 拼好啦！") + "\n"
+                                + WordBreak.formula(word)
+                                + (note.isEmpty() ? "" : "\n" + note)
+                                + (target.meaning == null || target.meaning.isEmpty()
+                                   ? "" : "\n意思是：" + target.meaning));
+                        say(word);
+                        later(() -> { round++; nextSplit(); }, perfect ? 2300 : 2700);
+                    } else {
+                        feed.setTextColor(MUTED);
+                        feed.setText("👍 对，接着找下一个零件");
+                    }
+                } else {
+                    wrong[0]++;
+                    feed.setTextColor(CORAL);
+                    feed.setText("❌ 这个还不是下一步（错 " + wrong[0] + " 次）· 先看已经拼到哪了");
+                }
+            });
+            chips.add(b);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+            grid.addView(b, lp);
+        }
+        c.addView(grid);
+
+        Button tip = Ui.button(this, "💡 告诉我第一个零件是哪个", 0xFFE4F9F7, INK, 14);
+        tip.setOnClickListener(v -> {
+            if (placed[0] >= parts.size()) return;
+            feed.setTextColor(INK);
+            feed.setText("第一个是 “" + parts.get(placed[0]).text + "”");
+        });
+        c.addView(tip);
+
+        area.removeAllViews();
+        area.addView(c);
     }
 
     @Override protected void onDestroy() {

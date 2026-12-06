@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
         TextView h = Ui.text(this, "快乐学，玩着就记住啦！", isTablet() ? 26 : 22, WHITE);
         h.setGravity(Gravity.LEFT); h.setTypeface(null, Typeface.BOLD);
         hero.addView(h);
-        TextView sub = Ui.text(this, "人教版中小学词库 · 5 款小游戏 · 美英双发音", 12, WHITE);
+        TextView sub = Ui.text(this, "人教版中小学词库 · 11 款小游戏 · 内置离线发音", 12, WHITE);
         sub.setGravity(Gravity.LEFT);
         hero.addView(sub);
         Button start = Ui.button(this, "开始背单词 →", WHITE, CORAL, 14);
@@ -203,12 +203,113 @@ public class MainActivity extends Activity {
         });
         content.addView(banner);
 
+        content.addView(section("🧠 单词记忆方法", v -> showTrick()));
+        LinearLayout memo = card(0xFFFFF6E0);
+        memo.addView(Ui.text(this, "✂️ 拆词记忆法：把长单词拆成有意义的零件", 14, INK));
+        memo.addView(Ui.text(this,
+                "unhappy = un（不）+ happy（快乐）    teacher = teach（教）+ er（…的人）", 11, MUTED));
+        memo.addView(Ui.text(this, "点这里看四种记忆法，还有「拆词小工匠」小游戏", 11, MUTED));
+        memo.setOnClickListener(v -> showTrick());
+        content.addView(memo);
+
         content.addView(section("📥 我的单词", v -> startActivity(new Intent(this, ImportActivity.class))));
         LinearLayout imp = card(0xFFE4F9F7);
         imp.addView(Ui.text(this, "📷 拍照导入 / 从教材挑选", 14, INK));
         imp.addView(Ui.text(this, "自定义词库可直接用于小游戏训练", 11, MUTED));
         imp.setOnClickListener(v -> startActivity(new Intent(this, ImportActivity.class)));
         content.addView(imp);
+    }
+
+    /* ---------------- 单词记忆方法 ---------------- */
+    private void showTrick() {
+        LinearLayout page = Ui.col(this);
+
+        LinearLayout head = card(0xFFF0E9FF);
+        TextView ht = Ui.text(this, "🧠 四种记忆法，挑一个顺手的", isTablet() ? 22 : 19, INK);
+        ht.setTypeface(null, Typeface.BOLD);
+        head.addView(ht);
+        head.addView(Ui.text(this,
+                "人的短时记忆一次只能装 3~4 块东西。所以「把块数变少」比「多念二十遍」管用得多。",
+                12, MUTED));
+        page.addView(head);
+
+        LinearLayout a = card(WHITE);
+        a.addView(Ui.text(this, "① ✂️ 拆词法 —— 长单词首选", 15, INK));
+        a.addView(Ui.text(this,
+                "unhappy    =  un（不）+ happy（快乐）\n"
+                + "teacher    =  teach（教）+ er（…的人）\n"
+                + "carefully  =  care（关心）+ ful（充满）+ ly（地）\n"
+                + "weekend    =  week（周）+ end（结束）", 13, INK));
+        a.addView(Ui.text(this,
+                "为什么有效：你会念 unhappy，但常常拼错。拆成「不 + 快乐」两块后，"
+                + "要记的不是 7 个字母，而是 2 个认识的东西。", 11, MUTED));
+        Button g1 = Ui.button(this, "试试「拆词小工匠」→", CORAL, WHITE, 14);
+        g1.setOnClickListener(v -> startGame("split"));
+        a.addView(g1);
+        page.addView(a);
+
+        LinearLayout b = card(0xFFE4F9F7);
+        b.addView(Ui.text(this, "② 🧩 分块法 —— 拆不出零件时用", 15, INK));
+        b.addView(Ui.text(this,
+                "ele | phant      com | put | er      um | brel | la", 15, INK));
+        b.addView(Ui.text(this,
+                "按 3 个字母切一块。8 个字母的词，切成 3 块之后，大脑只记 3 件事。"
+                + "拆词小工匠遇到拆不开的词，会自动切成这样的块。", 11, MUTED));
+        page.addView(b);
+
+        LinearLayout c = card(0xFFFFF6E0);
+        c.addView(Ui.text(this, "③ 🔊 拼读法 —— 先会读，就会写", 15, INK));
+        c.addView(Ui.text(this, "/k/ /æ/ /t/  →  c-a-t\n/ʃ/ /iː/ /p/  →  s-h-e-e-p", 15, INK));
+        c.addView(Ui.text(this,
+                "英语是拼音文字，会读基本就会拼。所以每次答对都要跟着读一遍——"
+                + "这也是游戏里不断播放标准发音的原因。", 11, MUTED));
+        page.addView(c);
+
+        LinearLayout d = card(0xFFF2EDFF);
+        d.addView(Ui.text(this, "④ 🎬 画面法 —— 越荒诞越难忘", 15, INK));
+        d.addView(Ui.text(this,
+                "banana：剥开香蕉「啵—那—那」；大象鼻子把蚂蚁吹飞。\n"
+                + "给单词配一个夸张画面，回忆时画面会把她带回来。", 13, INK));
+        Button g4 = Ui.button(this, "去看搞笑小剧场 →", 0xFFE4F9F7, INK, 14);
+        g4.setOnClickListener(v -> {
+            List<GameWord> tb = WordRepo.get(this).allTextbook();
+            showSkit(tb.isEmpty() ? WordRepo.get(this).builtin().get(0) : tb.get(0));
+        });
+        d.addView(g4);
+        page.addView(d);
+
+        LinearLayout e = card(0xFFE4F9F7);
+        e.addView(Ui.text(this, "🔍 拿我自己的词现场拆一个", 15, INK));
+        TextView out = Ui.text(this, "点下面的按钮，从你当前的词库里随机抽一个词拆给你看。", 13, MUTED);
+        e.addView(out);
+        Button demo = Ui.button(this, "拆一个看看", AMBER, INK, 14);
+        demo.setOnClickListener(v -> {
+            List<GameWord> ps = WordRepo.get(this).wordsFor(AppStore.trainSource(this));
+            if (ps.isEmpty()) ps = WordRepo.get(this).builtin();
+            GameWord pick = null;
+            for (GameWord w : ps) {
+                if (w.word != null && w.word.length() >= 5
+                        && WordBreak.parts(w.word).size() >= 2) { pick = w; break; }
+            }
+            if (pick == null) { out.setText("这个词库里的词都太短啦，换成教材词库再试。"); return; }
+            StringBuilder sb = new StringBuilder();
+            sb.append(WordBreak.formula(pick.word)).append("\n");
+            sb.append(WordBreak.notes(pick.word)).append("\n");
+            if (pick.meaning != null && !pick.meaning.isEmpty()) {
+                String m = pick.meaning;
+                sb.append("意思：").append(m.length() > 40 ? m.substring(0, 40) + "…" : m);
+            }
+            out.setText(sb.toString());
+            out.setTextColor(INK);
+            say(pick.word);
+        });
+        e.addView(demo);
+        page.addView(e);
+
+        page.addView(section("🎮 去玩一局", v -> showGames()));
+        page.addView(gameGrid());
+
+        screen(page, 0);
     }
 
     private LinearLayout targetGrid() {

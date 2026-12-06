@@ -11,23 +11,29 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * 全局发音器：统一管理 TextToSpeech，并且"会说话"——
- * 没声音的时候能说清楚为什么没声音（缺语音包 / 引擎没起来 / 媒体音量为 0）。
+ * 全局发音器。三级策略，保证一定有声音：
+ *
+ * 1. 内置离线语音包（{@link VoicePack}）—— APK 自带音频，不依赖手机系统，
+ *    只要词在包里就一定能读，这是主力通道。
+ * 2. 系统 TTS —— 只用于「用户自己新导入、包里还没有的词」。
+ * 3. 全都不行时，把原因写到状态行里，不再无声无息。
  */
 public final class Speaker {
 
     private static Speaker instance;
 
     private final Context ctx;
+    private final VoicePack voice;
     private TextToSpeech tts;
-    private boolean ready = false;
+    private boolean ready = false;       // 系统 TTS 是否就绪
     private boolean engineFail = false;
     private int accent = 0;              // 0 美式 en-US，1 英式 en-GB
-    private String pending = null;       // 引擎还没就绪时先记住要读的词
-    private String status = "正在初始化语音引擎…";
+    private String pending = null;
+    private String ttsStatus = "正在初始化系统语音引擎…";
 
     private Speaker(Context c) {
         this.ctx = c.getApplicationContext();
+        this.voice = VoicePack.get(ctx);
         init();
     }
 
@@ -42,7 +48,7 @@ public final class Speaker {
                 if (state != TextToSpeech.SUCCESS) {
                     ready = false;
                     engineFail = true;
-                    status = "语音引擎初始化失败，请到系统设置里检查「文字转语音」";
+                    ttsStatus = "系统语音引擎不可用";
                     return;
                 }
                 ready = true;
@@ -62,11 +68,10 @@ public final class Speaker {
             });
         } catch (Throwable t) {
             engineFail = true;
-            status = "本机没有可用的语音引擎";
+            ttsStatus = "本机没有可用的语音引擎";
         }
     }
 
-    /** 切换美式 / 英式，并重新校验语言可用性。 */
     public void setAccent(int a) {
         accent = a;
         if (ready) applyLang();
@@ -77,7 +82,6 @@ public final class Speaker {
         Locale want = accent == 1 ? Locale.UK : Locale.US;
         int r = tts.setLanguage(want);
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-            // 英式不可用就退美式，美式也不行再退 generic English
             Locale alt = accent == 1 ? Locale.US : Locale.ENGLISH;
             r = tts.setLanguage(alt);
             if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -87,16 +91,9 @@ public final class Speaker {
         boolean ok = (r == TextToSpeech.LANG_AVAILABLE
                 || r == TextToSpeech.LANG_COUNTRY_AVAILABLE
                 || r == TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE);
-
         tts.setSpeechRate(0.92f);
         tts.setPitch(1.0f);
-
-        if (ok) {
-            status = (accent == 1 ? "英式发音 en-GB" : "美式发音 en-US") + " · 语音就绪";
-            if (volumeZero()) status = "语音就绪，但媒体音量为 0，请调大音量";
-        } else {
-            status = "手机缺少英语语音包，所以没有声音";
-        }
+        ttsStatus = ok ? "系统语音可用" : "手机缺英语语音库";
     }
 
     private boolean volumeZero() {
@@ -108,27 +105,40 @@ public final class Speaker {
         }
     }
 
+    /** 朗读一段文字：先试内置音频，再退系统 TTS。 */
     public void say(String text) {
         if (text == null || text.trim().isEmpty()) return;
+        if (voice.play(text)) return;          // 内置音频命中
         if (!ready) {
-            pending = text;      // 引擎还没起来，等就绪后再读
+            pending = text;                    // 系统引擎还没起来，等就绪再读
             return;
         }
         speak(text);
     }
 
+    /** 只走内置语音包；用于必须标准发音的场景（如单词卡）。 */
+    public boolean sayBuiltin(String text) {
+        return voice.play(text);
+    }
+
+    public boolean hasBuiltin(String text) {
+        return voice.has(text);
+    }
+
     private void speak(String text) {
         if (tts == null) return;
         int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "wordfun-" + System.nanoTime());
-        if (r == TextToSpeech.ERROR) {
-            status = "朗读失败：系统语音引擎拒绝了这次请求，多半是缺英语语音包";
-        }
+        if (r == TextToSpeech.ERROR) ttsStatus = "系统语音引擎拒绝了这次请求";
     }
 
-    public void stop() { if (tts != null) tts.stop(); }
+    public void stop() {
+        voice.stop();
+        if (tts != null) tts.stop();
+    }
 
     public void shutdown() {
         try {
+            voice.stop();
             if (tts != null) { tts.stop(); tts.shutdown(); }
         } catch (Throwable ignored) {}
         tts = null;
@@ -136,16 +146,28 @@ public final class Speaker {
         synchronized (Speaker.class) { instance = null; }
     }
 
-    /** 供界面显示当前状态。 */
+    /** 供界面显示：现在到底靠什么发声。 */
     public String status() {
-        if (volumeZero() && ready) return "语音就绪，但媒体音量为 0，请调大音量";
-        return status;
+        if (volumeZero()) return "语音就绪，但媒体音量为 0 —— 请按音量键调大";
+        if (voice.isReady()) {
+            return "内置离线语音包已就绪 · 不需要手机装任何语音库";
+        }
+        if (ready) {
+            return "正在解压内置语音包…（当前临时用手机系统语音：" + ttsStatus + "）";
+        }
+        return "正在解压内置语音包…" + ttsStatus;
     }
 
-    public boolean isReady() { return ready; }
-    public boolean engineFailed() { return engineFail; }
+    /** 能否出声：内置包就绪，或系统 TTS 就绪，二者其一即可。 */
+    public boolean isReady() {
+        return voice.isReady() || ready;
+    }
 
-    /** 打开系统的「文字转语音」设置页，让用户装英文语音包。 */
+    public boolean engineFailed() {
+        return engineFail && !voice.isReady();
+    }
+
+    /** 系统「文字转语音」设置页，仅在需要给自造词找兜底发音时才用得上。 */
     public void openTtsSettings() {
         try {
             Intent i = new Intent("com.android.settings.TTS_SETTINGS");

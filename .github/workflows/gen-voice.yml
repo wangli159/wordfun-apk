@@ -1,0 +1,48 @@
+name: 生成离线语音包
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/gen_voice.py'
+      - '.github/workflows/gen-voice.yml'
+
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装系统依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg curl espeak-ng
+
+      - name: 下载 Piper 引擎与音色模型
+        continue-on-error: true
+        run: |
+          set +e
+          curl -sSL --retry 3 -o /tmp/piper.tar.gz \
+            https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
+          tar xzf /tmp/piper.tar.gz || true
+          mkdir -p models
+          curl -sSL --retry 3 -o models/en_US-amy-medium.onnx \
+            "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx"
+          curl -sSL --retry 3 -o models/en_US-amy-medium.onnx.json \
+            "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx.json"
+          echo "--- piper ---"; ls -l piper 2>/dev/null | head -12
+          echo "--- models ---"; ls -l models
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 批量合成并打包 voice.zip
+        run: python tools/gen_voice.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-pack
+          path: build/voice.zip
+          retention-days: 3
