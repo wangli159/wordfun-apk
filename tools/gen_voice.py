@@ -4,12 +4,17 @@
 生成「内置离线语音包」。
 
 思路：把 App 里所有会用到的文本（教材 5211 词 + 内置词 + 示例句 + 语法完整句）
-在构建机上批量合成 ogg 音频，打包成 assets/voice.zip。
+在构建机上批量合成 ogg 音频，打包进 assets/voice.zip。
 App 运行时优先播放这些本地音频 —— 完全不依赖手机系统的 TTS 引擎。
+
+通过环境变量 VOICE_ACCENT 选择音色：
+    us → 美式 en_US-amy-medium，文件名 us_xxxxxxxx.ogg
+    gb → 英式 en_GB-alan-medium，文件名 gb_xxxxxxxx.ogg
 
 文件名规则（必须与 Java 端 VoicePack.fileName 完全一致）：
     key  = text.strip().lower()
-    name = "%08x.ogg" % (zlib.crc32(key.encode('utf-8')) & 0xffffffff)
+    hash = zlib.crc32(key.encode('utf-8')) & 0xffffffff
+    name = "<accent>_%08x.ogg" % hash
 """
 import glob
 import json
@@ -18,22 +23,26 @@ import re
 import shutil
 import subprocess
 import sys
-import wave
 import zipfile
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WORK = os.path.join(ROOT, "build", "voicework")
-OUT_ZIP = os.path.join(ROOT, "build", "voice.zip")
+ACCENT = (os.environ.get("VOICE_ACCENT") or "us").strip().lower()
+WORK = os.path.join(ROOT, "build", "voicework-" + ACCENT)
+OUT_ZIP = os.path.join(ROOT, "build", "voice-%s.zip" % ACCENT)
 ASSET_ZIP = os.path.join(ROOT, "app", "src", "main", "assets", "voice.zip")
 
-VOICE_MODEL = os.path.join(ROOT, "models", "en_US-amy-medium.onnx")
+MODELS = {
+    "us": os.path.join(ROOT, "models", "en_US-amy-medium.onnx"),
+    "gb": os.path.join(ROOT, "models", "en_GB-alan-medium.onnx"),
+}
+VOICE_MODEL = MODELS.get(ACCENT, MODELS["us"])
 PIPER_DIR = os.path.join(ROOT, "piper")
 
 
 def name_of(text):
     key = text.strip().lower()
-    return "%08x.ogg" % (zlib.crc32(key.encode("utf-8")) & 0xFFFFFFFF)
+    return "%s_%08x.ogg" % (ACCENT, zlib.crc32(key.encode("utf-8")) & 0xFFFFFFFF)
 
 
 # ---------------------------------------------------------------- 收集文本
@@ -97,7 +106,7 @@ def piper_batch(keys, outdir):
     if os.path.isdir(espeak_data):
         cmd += ["--espeak_data", espeak_data]
     txt = "\n".join(k.replace("\n", " ") for k in keys) + "\n"
-    print("[piper] 开始合成 %d 条 ..." % len(keys), flush=True)
+    print("[piper:%s] 开始合成 %d 条 ..." % (ACCENT, len(keys)), flush=True)
     try:
         p = subprocess.run(
             cmd, input=txt.encode("utf-8"), cwd=PIPER_DIR,
@@ -111,14 +120,11 @@ def piper_batch(keys, outdir):
         key=lambda s: int(re.sub(r"\D", "", s) or 0),
     )
     print("[piper] 退出码", p.returncode, "| wav 数量", len(wavs), flush=True)
-    if p.returncode != 0 and len(wavs) < len(keys) * 0.9:
+    if len(wavs) < len(keys) * 0.9:
         print("[piper] stderr:", (p.stderr or b"")[-800:].decode("utf-8", "ignore"))
         return None
-    if len(wavs) < len(keys) * 0.9:
-        return None
-    # 行号 1..N 对应 keys[0..N-1]
     mapping = []
-    for i, w in enumerate(wavs):
+    for w in wavs:
         num = int(re.sub(r"\D", "", os.path.splitext(w)[0]) or 0)
         if 1 <= num <= len(keys):
             mapping.append((keys[num - 1], os.path.join(outdir, w)))
@@ -130,7 +136,8 @@ def espeak_one(keys, outdir):
     exe = shutil.which("espeak-ng") or shutil.which("espeak")
     if not exe:
         return None
-    print("[espeak] 逐条合成 %d 条 ..." % len(keys), flush=True)
+    voice = "en-gb" if ACCENT == "gb" else "en-us"
+    print("[espeak] 逐条合成 %d 条 (%s) ..." % (len(keys), voice), flush=True)
     mapping = []
     for i, k in enumerate(keys):
         if i % 500 == 0:
@@ -138,7 +145,7 @@ def espeak_one(keys, outdir):
         out = os.path.join(outdir, "e%06d.wav" % i)
         try:
             subprocess.run(
-                [exe, "-v", "en-us", "-s", "145", "-p", "55", "-w", out, k],
+                [exe, "-v", voice, "-s", "145", "-p", "55", "-w", out, k],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
             )
             mapping.append((k, out))
@@ -172,7 +179,7 @@ def encode(mapping, oggdir):
 
 def main():
     keys = collect()
-    print("待合成文本:", len(keys), flush=True)
+    print("音色:", ACCENT, "| 待合成文本:", len(keys), flush=True)
     if not keys:
         sys.exit("没有收集到任何文本")
 
@@ -196,19 +203,19 @@ def main():
     if n == 0:
         sys.exit("音频转码全部失败")
 
-    # 打成 zip（stored，opus 已压缩）
     os.makedirs(os.path.dirname(OUT_ZIP), exist_ok=True)
     files = sorted(os.listdir(oggdir))
     with zipfile.ZipFile(OUT_ZIP, "w", zipfile.ZIP_STORED) as z:
         for f in files:
             z.write(os.path.join(oggdir, f), f)
     size = os.path.getsize(OUT_ZIP)
-    print("voice.zip:", n, "个音频, %.1f MB" % (size / 1048576.0), flush=True)
+    print("voice-%s.zip: %d 个音频, %.1f MB" % (ACCENT, n, size / 1048576.0), flush=True)
 
-    # 直接放进 assets，后续编译会自动打包进 APK
-    os.makedirs(os.path.dirname(ASSET_ZIP), exist_ok=True)
-    shutil.copyfile(OUT_ZIP, ASSET_ZIP)
-    print("已写入", ASSET_ZIP, flush=True)
+    # 单音色时顺便放进 assets，方便本地调试
+    if os.environ.get("WRITE_ASSET") == "1":
+        os.makedirs(os.path.dirname(ASSET_ZIP), exist_ok=True)
+        shutil.copyfile(OUT_ZIP, ASSET_ZIP)
+        print("已写入", ASSET_ZIP, flush=True)
 
 
 if __name__ == "__main__":

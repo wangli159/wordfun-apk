@@ -108,7 +108,7 @@ public final class Speaker {
     /** 朗读一段文字：先试内置音频，再退系统 TTS。 */
     public void say(String text) {
         if (text == null || text.trim().isEmpty()) return;
-        if (voice.play(text)) return;          // 内置音频命中
+        if (voice.play(text, accent)) return;  // 内置音频命中
         if (!ready) {
             pending = text;                    // 系统引擎还没起来，等就绪再读
             return;
@@ -118,11 +118,11 @@ public final class Speaker {
 
     /** 只走内置语音包；用于必须标准发音的场景（如单词卡）。 */
     public boolean sayBuiltin(String text) {
-        return voice.play(text);
+        return voice.play(text, accent);
     }
 
     public boolean hasBuiltin(String text) {
-        return voice.has(text);
+        return voice.has(text, accent);
     }
 
     private void speak(String text) {
@@ -150,10 +150,11 @@ public final class Speaker {
     public String status() {
         if (volumeZero()) return "语音就绪，但媒体音量为 0 —— 请按音量键调大";
         if (voice.isReady()) {
-            return "内置离线语音包已就绪 · 不需要手机装任何语音库";
+            return "内置" + (accent == 1 ? "英式" : "美式")
+                    + "离线语音包已就绪 · 不需要手机装任何语音库";
         }
         if (ready) {
-            return "正在解压内置语音包…（当前临时用手机系统语音：" + ttsStatus + "）";
+            return "正在解压内置语音包…（先用手机系统语音顶着：" + ttsStatus + "）";
         }
         return "正在解压内置语音包…" + ttsStatus;
     }

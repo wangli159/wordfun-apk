@@ -11,6 +11,12 @@ jobs:
   gen:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        accent: [ us, gb ]
+    env:
+      VOICE_ACCENT: ${{ matrix.accent }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,10 +33,15 @@ jobs:
             https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
           tar xzf /tmp/piper.tar.gz || true
           mkdir -p models
+          BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/en"
           curl -sSL --retry 3 -o models/en_US-amy-medium.onnx \
-            "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx"
+            "$BASE/en_US/amy/medium/en_US-amy-medium.onnx"
           curl -sSL --retry 3 -o models/en_US-amy-medium.onnx.json \
-            "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx.json"
+            "$BASE/en_US/amy/medium/en_US-amy-medium.onnx.json"
+          curl -sSL --retry 3 -o models/en_GB-alan-medium.onnx \
+            "$BASE/en_GB/alan/medium/en_GB-alan-medium.onnx"
+          curl -sSL --retry 3 -o models/en_GB-alan-medium.onnx.json \
+            "$BASE/en_GB/alan/medium/en_GB-alan-medium.onnx.json"
           echo "--- piper ---"; ls -l piper 2>/dev/null | head -12
           echo "--- models ---"; ls -l models
 
@@ -38,11 +49,48 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: 批量合成并打包 voice.zip
+      - name: 批量合成（${{ matrix.accent }}）
         run: python tools/gen_voice.py
 
       - uses: actions/upload-artifact@v4
         with:
+          name: voice-${{ matrix.accent }}
+          path: build/voice-${{ matrix.accent }}.zip
+          retention-days: 3
+
+  merge:
+    needs: gen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: packs
+          pattern: voice-*
+          merge-multiple: true
+
+      - name: 合并两个音色并放进 assets
+        run: |
+          ls -l packs
+          python3 - <<'EOF'
+          import os, zipfile
+          out = "app/src/main/assets/voice.zip"
+          os.makedirs(os.path.dirname(out), exist_ok=True)
+          total = 0
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+              for name in sorted(os.listdir("packs")):
+                  if not name.endswith(".zip"):
+                      continue
+                  with zipfile.ZipFile(os.path.join("packs", name)) as src:
+                      for entry in src.namelist():
+                          z.writestr(entry, src.read(entry))
+                          total += 1
+          print("合并音频数量:", total, "| 大小 %.1f MB" % (os.path.getsize(out) / 1048576.0))
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: voice-pack
-          path: build/voice.zip
+          path: app/src/main/assets/voice.zip
           retention-days: 3

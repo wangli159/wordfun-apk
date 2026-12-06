@@ -54,11 +54,11 @@ public final class VoicePack {
         return text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
     }
 
-    /** CRC32 十六进制 + .ogg。必须在打包端与运行端保持同一套算法。 */
-    private static String fileName(String text) {
+    /** CRC32 十六进制 + 音色前缀 + .ogg。必须在打包端与运行端保持同一套算法。 */
+    private static String fileName(String text, int accent) {
         CRC32 crc = new CRC32();
         crc.update(key(text).getBytes(Charset.forName("UTF-8")));
-        return String.format(Locale.US, "%08x.ogg", crc.getValue());
+        return String.format(Locale.US, "%s_%08x.ogg", accent == 1 ? "gb" : "us", crc.getValue());
     }
 
     /* ------------------------------------------------------------ 解压 */
@@ -114,16 +114,21 @@ public final class VoicePack {
         return ready;
     }
 
-    /** 语音包里是否有这段文本的音频。 */
-    public boolean has(String text) {
+    /** 语音包里是否有这段文本的音频（只看指定音色）。 */
+    public boolean has(String text, int accent) {
         if (!ready || text == null || text.trim().isEmpty()) return false;
-        return new File(dir, fileName(text)).isFile();
+        return new File(dir, fileName(text, accent)).isFile();
     }
 
-    /** 播放内置音频；没有对应音频或解压未完成时返回 false。 */
-    public boolean play(String text) {
+    /** 播放内置音频：先找当前音色，再退另一个音色；都没有或未解压完返回 false。 */
+    public boolean play(String text, int accent) {
+        if (playOne(text, accent)) return true;
+        return playOne(text, accent == 1 ? 0 : 1);
+    }
+
+    private boolean playOne(String text, int accent) {
         if (!ready || text == null || text.trim().isEmpty()) return false;
-        File f = new File(dir, fileName(text));
+        File f = new File(dir, fileName(text, accent));
         if (!f.isFile() || f.length() < 100) return false;
         try {
             if (player == null) {
