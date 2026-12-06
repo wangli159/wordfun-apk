@@ -96,15 +96,62 @@ def have(path):
     return os.path.isfile(path) and os.access(path, os.X_OK)
 
 
+EDGE_VOICE = {"us": "en-US-AriaNeural", "gb": "en-GB-SoniaNeural"}
+
+
+def edge_batch(keys, outdir):
+    """首选：微软神经音色，真人级发音，在构建时合成（运行时不需要网络）。"""
+    try:
+        import asyncio
+        import edge_tts
+    except Exception as e:
+        print("[edge] 不可用:", repr(e)[:160])
+        return None
+
+    voice = EDGE_VOICE.get(ACCENT, EDGE_VOICE["us"])
+    print("[edge] %s 合成 %d 条 ..." % (voice, len(keys)), flush=True)
+    sem = asyncio.Semaphore(6)
+    ok_flags = [False] * len(keys)
+
+    async def one(i, text):
+        async with sem:
+            path = os.path.join(outdir, "e%06d.mp3" % i)
+            for attempt in range(3):
+                try:
+                    await edge_tts.Communicate(text, voice).save(path)
+                    if os.path.isfile(path) and os.path.getsize(path) > 400:
+                        ok_flags[i] = True
+                        return
+                except Exception:
+                    pass
+                await asyncio.sleep(0.8 + attempt * 1.6)
+
+    async def run():
+        tasks = [one(i, t) for i, t in enumerate(keys)]
+        chunk = 400
+        for s in range(0, len(tasks), chunk):
+            await asyncio.gather(*tasks[s:s + chunk])
+            print("   ...%d/%d" % (min(s + chunk, len(tasks)), len(tasks)), flush=True)
+
+    try:
+        asyncio.run(run())
+    except Exception as e:
+        print("[edge] 运行异常:", repr(e)[:200])
+
+    mapping = [(keys[i], os.path.join(outdir, "e%06d.mp3" % i))
+               for i in range(len(keys)) if ok_flags[i]]
+    print("[edge] 成功 %d / %d" % (len(mapping), len(keys)), flush=True)
+    if len(mapping) < len(keys) * 0.8:
+        return None
+    return mapping
+
+
 def piper_batch(keys, outdir):
-    """用 piper 批量合成：stdin 每行一句，结果写到 outdir 下按行号命名。"""
+    """备用：piper。注意 piper 在某些 runner 上会因 espeak 数据版本不符而 SIGABRT。"""
     piper = os.path.join(PIPER_DIR, "piper")
     if not have(piper) or not os.path.isfile(VOICE_MODEL):
         return None
-    espeak_data = os.path.join(PIPER_DIR, "espeak-ng-data")
     cmd = [piper, "--model", VOICE_MODEL, "--output_dir", outdir]
-    if os.path.isdir(espeak_data):
-        cmd += ["--espeak_data", espeak_data]
     txt = "\n".join(k.replace("\n", " ") for k in keys) + "\n"
     print("[piper:%s] 开始合成 %d 条 ..." % (ACCENT, len(keys)), flush=True)
     try:
@@ -120,8 +167,8 @@ def piper_batch(keys, outdir):
         key=lambda s: int(re.sub(r"\D", "", s) or 0),
     )
     print("[piper] 退出码", p.returncode, "| wav 数量", len(wavs), flush=True)
-    if len(wavs) < len(keys) * 0.9:
-        print("[piper] stderr:", (p.stderr or b"")[-800:].decode("utf-8", "ignore"))
+    if len(wavs) < len(keys) * 0.8:
+        print("[piper] stderr:", (p.stderr or b"")[-600:].decode("utf-8", "ignore"))
         return None
     mapping = []
     for w in wavs:
@@ -189,9 +236,14 @@ def main():
     os.makedirs(wavdir, exist_ok=True)
     os.makedirs(oggdir, exist_ok=True)
 
-    mapping = piper_batch(keys, wavdir)
+    mapping = edge_batch(keys, wavdir)
     if not mapping:
-        print("piper 不可用，改用 espeak-ng", flush=True)
+        print("edge-tts 不可用，改用 piper", flush=True)
+        shutil.rmtree(wavdir, ignore_errors=True)
+        os.makedirs(wavdir, exist_ok=True)
+        mapping = piper_batch(keys, wavdir)
+    if not mapping:
+        print("piper 不可用，改用 espeak-ng（音质机械，仅保底）", flush=True)
         shutil.rmtree(wavdir, ignore_errors=True)
         os.makedirs(wavdir, exist_ok=True)
         mapping = espeak_one(keys, wavdir)

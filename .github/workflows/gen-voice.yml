@@ -49,6 +49,9 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: 安装 edge-tts（神经音色）
+        run: pip install --quiet edge-tts
+
       - name: 批量合成（${{ matrix.accent }}）
         run: python tools/gen_voice.py
 
