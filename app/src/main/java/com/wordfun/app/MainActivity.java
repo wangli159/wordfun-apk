@@ -590,7 +590,7 @@ public class MainActivity extends Activity {
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("确定要重置吗？")
                 .setMessage("星星、徽章和学习记录会清空，导入词库会保留")
-                .setPositiveButton("确定重置", (d, w) -> {
+                .setPositiveButton("确定重置", (dlg, which) -> {
                     int acc2 = AppStore.accent(this);
                     String src = AppStore.trainSource(this);
                     AppStore.reset(this);
