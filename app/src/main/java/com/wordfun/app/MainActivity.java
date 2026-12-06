@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
         e.addView(Ui.text(this, "🔍 拿我自己的词现场拆一个", 15, INK));
         TextView out = Ui.text(this, "点下面的按钮，从你当前的词库里随机抽一个词拆给你看。", 13, MUTED);
         e.addView(out);
-        Button demo = Ui.button(this, "拆一个看看", AMBER, INK, 14);
+        Button demo = Ui.button(this, "拆一个看看", 0xFFFFD166, INK, 14);
         demo.setOnClickListener(v -> {
             List<GameWord> ps = WordRepo.get(this).wordsFor(AppStore.trainSource(this));
             if (ps.isEmpty()) ps = WordRepo.get(this).builtin();
