@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.wordfun.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.wordfun.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 4
+        versionName "4.0"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+// 本工程刻意保持「零第三方依赖」：只用 Android 系统自带 API。
+// 好处：Gradle 同步不需要下载任何外部库，国内网络也能一次编译成功。
+dependencies {
+}
