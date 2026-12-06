@@ -713,17 +713,25 @@ public class MainActivity extends Activity {
         voiceState.setGravity(Gravity.LEFT);
         content.addView(voiceState);
 
+        content.addView(Ui.text(this,
+                "语音已经打包进 App 里（5000 多个教材词，美式 / 英式各一套真人音色），"
+                + "不用手机装任何语音库，也不用联网。你自己新造的词才会借用手机语音。",
+                11, MUTED));
+
         Button testVoice = Ui.button(this, "🔊 试听一句", WHITE, INK, 13);
         testVoice.setOnClickListener(v -> {
-            say("hello, welcome to word fun");
+            say("hello");
             voiceState.setText("语音状态：" + Speaker.get(this).status());
             voiceState.setTextColor(INK);
         });
         content.addView(testVoice);
 
         if (!Speaker.get(this).isReady()) {
-            Button fixVoice = Ui.button(this, "去安装英语语音包", 0xFFFFF0F0, 0xFF9A4A4A, 13);
-            fixVoice.setOnClickListener(v -> Speaker.get(this).openTtsSettings());
+            Button fixVoice = Ui.button(this, "语音包还在准备中，稍等几秒", 0xFFFFF0F0, 0xFF9A4A4A, 13);
+            fixVoice.setOnClickListener(v -> {
+                voiceState.setText("语音状态：" + Speaker.get(this).status());
+                voiceState.setTextColor(INK);
+            });
             content.addView(fixVoice);
         }
 

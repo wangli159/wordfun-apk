@@ -422,6 +422,11 @@ public class ImportActivity extends Activity {
                 if (!hasFocus) repo.setMeaning(idx, zh.getText().toString().trim());
             });
             row.addView(zh, Ui.lp(0, Ui.dp(this, 44), 1));
+            Button sayBtn = Ui.textButton(this, "🔊");
+            sayBtn.setTextColor(TEAL);
+            sayBtn.setBackgroundColor(Color.TRANSPARENT);
+            sayBtn.setOnClickListener(v -> Speaker.get(this).say(w.word));
+            row.addView(sayBtn, Ui.lp(Ui.dp(this, 38), Ui.dp(this, 44), 0));
             Button del = Ui.textButton(this, "删除");
             del.setTextColor(CORAL);
             del.setBackgroundColor(Color.TRANSPARENT);
@@ -493,6 +498,10 @@ public class ImportActivity extends Activity {
                 cb.setText(w.word + "  " + (w.meaning == null ? "" : w.meaning));
                 cb.setTextSize(13);
                 cb.setGravity(Gravity.LEFT);
+                // 勾选时顺便听一遍发音（全选/反选是程序改状态，不会触发这里）
+                cb.setOnClickListener(v -> {
+                    if (cb.isChecked()) Speaker.get(this).say(w.word);
+                });
                 boxes.add(cb);
                 rows.add(w);
             }

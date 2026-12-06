@@ -159,13 +159,15 @@ public class TrainActivity extends Activity {
         c2.addView(addSents);
 
         if (sc > 0) {
-            c2.addView(Ui.text(this, "已保存的句子（点一下右边可删除）", 11, MUTED));
+            c2.addView(Ui.text(this, "已保存的句子（点句子朗读，点右边删除）", 11, MUTED));
             List<String[]> list = repo.customSentences();
             for (int i = 0; i < list.size() && i < 12; i++) {
                 final int idx = i;
+                final String sentText = list.get(i)[0];
                 LinearLayout r = Ui.row(this);
-                TextView s = Ui.text(this, list.get(i)[0], 12, INK);
+                TextView s = Ui.text(this, "🔊 " + sentText, 12, INK);
                 s.setGravity(Gravity.LEFT);
+                s.setOnClickListener(v -> Speaker.get(this).say(sentText));
                 r.addView(s, Ui.lp(0, Ui.dp(this, 36), 1));
                 Button del = Ui.textButton(this, "删除");
                 del.setTextColor(CORAL);
