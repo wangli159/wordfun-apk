@@ -809,7 +809,7 @@ public class GameActivity extends Activity {
                 TextView mole = new TextView(this);
                 mole.setText((whackChoices.get(j).emoji == null ? "🐹" : whackChoices.get(j).emoji)
                         + "\n" + whackChoices.get(j).word);
-                mole.setTextSize(17);
+                mole.setTextSize(whackChoices.get(j).word.length() > 10 ? 13 : 16);
                 mole.setTextColor(INK);
                 mole.setGravity(Gravity.CENTER);
                 mole.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6));
@@ -820,7 +820,7 @@ public class GameActivity extends Activity {
                 mp.bottomMargin = Ui.dp(this, 8);
                 mole.setLayoutParams(mp);
                 mole.setVisibility(View.INVISIBLE);
-                mole.setTranslationY(Ui.dp(this, 100));
+                mole.setTranslationY(Ui.dp(this, 132));
                 cell.addView(mole);
 
                 cell.setOnClickListener(v -> hitWhack(idx));
@@ -839,7 +839,7 @@ public class GameActivity extends Activity {
     private void popWhack() {
         for (TextView m : whackMoles) {
             if (m.getVisibility() != View.VISIBLE) continue;
-            m.animate().translationY(Ui.dp(this, 100)).setDuration(150)
+            m.animate().translationY(Ui.dp(this, 132)).setDuration(150)
                     .withEndAction(() -> m.setVisibility(View.INVISIBLE)).start();
         }
         if (whackMoles.isEmpty()) return;
@@ -849,7 +849,7 @@ public class GameActivity extends Activity {
         up = idx;
         final TextView mole = whackMoles.get(idx);
         mole.setVisibility(View.VISIBLE);
-        mole.setTranslationY(Ui.dp(this, 100));
+        mole.setTranslationY(Ui.dp(this, 132));
         mole.setScaleX(0.7f);
         mole.setScaleY(0.7f);
         mole.setAlpha(1f);
