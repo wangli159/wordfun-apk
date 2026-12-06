@@ -25,10 +25,10 @@ import java.util.zip.ZipInputStream;
  */
 public final class VoicePack {
 
-    /** 主包（教材词 + 内置词 + 句子）+ 托福补丁包，两个都解压到同一目录。 */
-    private static final String[] ASSETS = {"voice.zip", "voice2.zip"};
+    /** 主包（教材词 + 内置词 + 句子）+ 托福补丁包 + 课文句子包，全部解压到同一目录。 */
+    private static final String[] ASSETS = {"voice.zip", "voice2.zip", "voice3.zip"};
     private static final String PREFS = "voice_pack";
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     private static VoicePack instance;
 

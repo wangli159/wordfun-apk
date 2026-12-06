@@ -30,6 +30,13 @@ jobs:
               "https://github.com/${{ github.repository }}/releases/download/voice-pack-v3/voice2.zip" \
               || rm -f app/src/main/assets/voice2.zip
           fi
+          # 课文精讲句子包（课文对话 + 重点句型 + 考点例句）：没有也能编译
+          if [ ! -s app/src/main/assets/voice3.zip ]; then
+            echo "尝试下载课文句子语音包 voice3.zip ..."
+            curl -sSL --retry 3 -f -o app/src/main/assets/voice3.zip \
+              "https://github.com/${{ github.repository }}/releases/download/voice-pack-v4/voice3.zip" \
+              || rm -f app/src/main/assets/voice3.zip
+          fi
           ls -lh app/src/main/assets/voice*.zip
 
       - name: 设置 JDK 17

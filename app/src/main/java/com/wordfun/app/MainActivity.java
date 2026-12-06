@@ -185,6 +185,23 @@ public class MainActivity extends Activity {
         page.addView(hero);
         screen(page, 0);
 
+        LinearLayout lesson = card(0xFFF0E9FF);
+        LinearLayout lr = Ui.row(this);
+        lr.addView(Ui.text(this, "📖", 30, INK), Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44), 0));
+        LinearLayout lm = Ui.col(this);
+        TextView lt = Ui.text(this, "课本精讲 · 课文 + 考点", 15, INK);
+        lt.setGravity(Gravity.LEFT);
+        lt.setTypeface(null, Typeface.BOLD);
+        TextView ls = Ui.text(this, "精通版 8 册 45 个单元逐句带读，中小学 26 个考点专题", 11, MUTED);
+        ls.setGravity(Gravity.LEFT);
+        lm.addView(lt); lm.addView(ls);
+        lr.addView(lm, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        lr.addView(Ui.text(this, "›", 20, CORAL), Ui.lp(Ui.dp(this, 20),
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+        lesson.addView(lr);
+        lesson.setOnClickListener(v -> startActivity(new Intent(this, LessonActivity.class)));
+        content.addView(lesson);
+
         LinearLayout find = card(0xFFFFF6E0);
         LinearLayout fr = Ui.row(this);
         fr.addView(Ui.text(this, "🔍", 30, INK), Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44), 0));
@@ -404,6 +421,12 @@ public class MainActivity extends Activity {
         page.addView(Ui.text(this, "共 " + WordRepo.get(this).allTextbook().size()
                 + " 个词条 · " + WordRepo.get(this).books().size() + " 册（含托福词汇）", 12, MUTED));
         screen(page, 1);
+
+        LinearLayout goLesson = card(0xFFF0E9FF);
+        goLesson.addView(Ui.text(this, "📖 想读课文、看考点？去「课本精讲」", 14, INK));
+        goLesson.addView(Ui.text(this, "小学精通版 8 册 45 个单元 + 中学 26 个考点专题", 11, MUTED));
+        goLesson.setOnClickListener(v -> startActivity(new Intent(this, LessonActivity.class)));
+        content.addView(goLesson);
 
         String[] stages = {"全部学段", "小学 PEP", "初中 新目标", "高中 2019", "托福 TOEFL"};
         final String[] ids = {"all", "primary", "junior", "senior", "toefl"};
@@ -864,6 +887,12 @@ public class MainActivity extends Activity {
                 Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
         p.addView(r);
         page.addView(p);
+
+        LinearLayout les = card(0xFFF0E9FF);
+        les.addView(Ui.text(this, "📖 课本精讲（课文 + 考点）", 15, INK));
+        les.addView(Ui.text(this, "精通版 8 册 · 45 单元逐句带读 · 中考 16 + 高考 10 个专题", 11, MUTED));
+        les.setOnClickListener(v -> startActivity(new Intent(this, LessonActivity.class)));
+        page.addView(les);
 
         LinearLayout q = card(0xFFE4F9F7);
         q.addView(Ui.text(this, "🔍 单词查询", 15, INK));

@@ -1,0 +1,88 @@
+{
+ "description": "课本精讲：人教精通版小学 8 册课文 + 中学考点专项",
+ "books": [
+  {
+   "id": "lesson-jt-g3-s1",
+   "title": "人教精通版小学英语 · 三年级上册",
+   "stage": "primary",
+   "grade": "三年级上册",
+   "units": 6,
+   "lines": 37
+  },
+  {
+   "id": "lesson-jt-g3-s2",
+   "title": "人教精通版小学英语 · 三年级下册",
+   "stage": "primary",
+   "grade": "三年级下册",
+   "units": 6,
+   "lines": 40
+  },
+  {
+   "id": "lesson-jt-g4-s1",
+   "title": "人教精通版小学英语 · 四年级上册",
+   "stage": "primary",
+   "grade": "四年级上册",
+   "units": 6,
+   "lines": 37
+  },
+  {
+   "id": "lesson-jt-g4-s2",
+   "title": "人教精通版小学英语 · 四年级下册",
+   "stage": "primary",
+   "grade": "四年级下册",
+   "units": 6,
+   "lines": 36
+  },
+  {
+   "id": "lesson-jt-g5-s1",
+   "title": "人教精通版小学英语 · 五年级上册",
+   "stage": "primary",
+   "grade": "五年级上册",
+   "units": 6,
+   "lines": 36
+  },
+  {
+   "id": "lesson-jt-g5-s2",
+   "title": "人教精通版小学英语 · 五年级下册",
+   "stage": "primary",
+   "grade": "五年级下册",
+   "units": 6,
+   "lines": 36
+  },
+  {
+   "id": "lesson-jt-g6-s1",
+   "title": "人教精通版小学英语 · 六年级上册",
+   "stage": "primary",
+   "grade": "六年级上册",
+   "units": 6,
+   "lines": 36
+  },
+  {
+   "id": "lesson-jt-g6-s2",
+   "title": "人教精通版小学英语 · 六年级下册",
+   "stage": "primary",
+   "grade": "六年级下册",
+   "units": 3,
+   "lines": 20
+  }
+ ],
+ "exams": [
+  {
+   "id": "exam-junior",
+   "title": "初中英语 · 中考考点专项",
+   "stage": "junior",
+   "topics": 16
+  },
+  {
+   "id": "exam-senior",
+   "title": "高中英语 · 高考考点专项",
+   "stage": "senior",
+   "topics": 10
+  }
+ ],
+ "stats": {
+  "units": 45,
+  "lines": 278,
+  "examTopics": 26
+ }
+}

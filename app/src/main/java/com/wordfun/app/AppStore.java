@@ -44,6 +44,13 @@ public final class AppStore {
     public static void addCorrect(Context c, int n) { setInt(c, "correct", correct(c) + n); }
 
     @SuppressWarnings("unchecked")
+    public static Set<String> stringSet(Context c, String key) {
+        return new HashSet<>(sp(c).getStringSet(key, new HashSet<String>()));
+    }
+    public static void setStringSet(Context c, String key, Set<String> v) {
+        sp(c).edit().putStringSet(key, new HashSet<>(v)).apply();
+    }
+
     public static Set<String> learned(Context c) {
         return new HashSet<>(sp(c).getStringSet("learned", new HashSet<String>()));
     }
