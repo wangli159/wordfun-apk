@@ -82,7 +82,8 @@ public class ImportActivity extends Activity {
         Ui.round(card, WHITE, 20);
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
         card.addView(Ui.text(this, "选择导入方式", 17, INK));
-        TextView tip = Ui.text(this, "导入后就能用英译汉 / 汉译英 / 拼写等小游戏训练这些词", 12, MUTED);
+        TextView tip = Ui.text(this, "导入一次，10 个小游戏和针对性训练都会自动用这批词，不用再单独导入",
+                12, MUTED);
         card.addView(tip);
 
         Button camera = Ui.button(this, "拍照 · 拍下单词表", CORAL, WHITE, 15);
@@ -100,6 +101,11 @@ public class ImportActivity extends Activity {
         Button mine = Ui.button(this, "管理我的词库", AMBER, INK, 15);
         mine.setOnClickListener(v -> showMine());
         card.addView(mine);
+
+        Button train = Ui.button(this, "🎯 针对性训练：设置词汇与句子", 0xFFF0E9FF, INK, 15);
+        train.setOnClickListener(v -> startActivity(
+                new android.content.Intent(this, TrainActivity.class)));
+        card.addView(train);
         area.addView(card);
 
         LinearLayout card2 = Ui.col(this);
@@ -478,6 +484,7 @@ public class ImportActivity extends Activity {
         head.addView(backButton(v -> showUnits(b)), Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36), 0));
         head.addView(Ui.text(this, b.title + " · " + unit, 14, INK), Ui.lp(0, Ui.dp(this, 36), 1));
         area.addView(head);
+
         final List<CheckBox> boxes = new ArrayList<>();
         final List<GameWord> rows = new ArrayList<>();
         if (words != null) {
@@ -488,25 +495,77 @@ public class ImportActivity extends Activity {
                 cb.setGravity(Gravity.LEFT);
                 boxes.add(cb);
                 rows.add(w);
-                area.addView(cb, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 40)));
             }
         }
-        Button add = Ui.button(this, "导入选中单词（带中文意思）", CORAL, WHITE, 14);
-        add.setOnClickListener(v -> {
-            List<String[]> sel = new ArrayList<>();
-            for (int i = 0; i < boxes.size(); i++) {
-                if (boxes.get(i).isChecked()) {
-                    GameWord w = rows.get(i);
-                    sel.add(new String[]{w.word, w.meaning == null ? "" : w.meaning});
-                }
-            }
-            if (sel.isEmpty()) { toast("还没有选中单词"); return; }
-            int n = WordRepo.get(this).addCustomPairs(sel);
-            toast("导入 " + n + " 个单词");
-            showMenu();
+
+        // ---- 顶部工具条：全选 / 反选 / 清空 + 已选计数（不用一个个点）----
+        final int totalWords = boxes.size();
+        final TextView counter = Ui.text(this, "", 12, MUTED);
+        counter.setGravity(Gravity.LEFT);
+
+        LinearLayout tools = Ui.row(this);
+        Button selAll = Ui.textButton(this, "全选");
+        selAll.setTextColor(TEAL);
+        Button invert = Ui.textButton(this, "反选");
+        invert.setTextColor(PURPLE);
+        Button clear = Ui.textButton(this, "清空");
+        clear.setTextColor(MUTED);
+        tools.addView(selAll, Ui.lp(0, Ui.dp(this, 40), 1));
+        tools.addView(invert, Ui.lp(0, Ui.dp(this, 40), 1));
+        tools.addView(clear, Ui.lp(0, Ui.dp(this, 40), 1));
+        area.addView(tools);
+
+        final Runnable refresh = () -> {
+            int n = 0;
+            for (CheckBox cb : boxes) if (cb.isChecked()) n++;
+            counter.setText("已选 " + n + " / " + totalWords + " 个单词");
+        };
+        for (CheckBox cb : boxes) cb.setOnCheckedChangeListener((v, checked) -> refresh.run());
+
+        selAll.setOnClickListener(v -> {
+            for (CheckBox cb : boxes) cb.setChecked(true);
+            refresh.run();
         });
+        invert.setOnClickListener(v -> {
+            for (CheckBox cb : boxes) cb.setChecked(!cb.isChecked());
+            refresh.run();
+        });
+        clear.setOnClickListener(v -> {
+            for (CheckBox cb : boxes) cb.setChecked(false);
+            refresh.run();
+        });
+
+        area.addView(counter);
+
+        // 一键把整个单元加进词库，连点选都省了
+        Button oneTap = Ui.button(this, "整个单元全部导入（" + totalWords + " 词）", TEAL, WHITE, 14);
+        oneTap.setOnClickListener(v -> importSelected(boxes, rows, true));
+        area.addView(oneTap);
+
+        for (CheckBox cb : boxes) {
+            area.addView(cb, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 40)));
+        }
+
+        Button add = Ui.button(this, "导入选中单词（带中文意思）", CORAL, WHITE, 14);
+        add.setOnClickListener(v -> importSelected(boxes, rows, false));
         area.addView(add);
+        refresh.run();
+    }
+
+    /** 导入勾选的词；all 为 true 时忽略勾选状态，直接导入整个单元。 */
+    private void importSelected(List<CheckBox> boxes, List<GameWord> rows, boolean all) {
+        List<String[]> sel = new ArrayList<>();
+        for (int i = 0; i < boxes.size() && i < rows.size(); i++) {
+            if (all || boxes.get(i).isChecked()) {
+                GameWord w = rows.get(i);
+                sel.add(new String[]{w.word, w.meaning == null ? "" : w.meaning});
+            }
+        }
+        if (sel.isEmpty()) { toast("还没有选中单词，点上面的「全选」试试"); return; }
+        int n = WordRepo.get(this).addCustomPairs(sel);
+        toast(n > 0 ? "已导入 " + n + " 个单词，所有小游戏都能用了" : "这些单词已经在词库里了");
+        showMenu();
     }
 
     private TextView backButton(android.view.View.OnClickListener l) {

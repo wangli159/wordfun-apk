@@ -49,10 +49,13 @@ public final class WordData {
         new GameDef("flip", "记忆翻翻乐", "🃏", "翻开卡片找搭档", 0xFFFF8A65),
         new GameDef("listen", "听音抢答", "🎧", "听发音，选单词", 0xFF4ECDC4),
         new GameDef("spell", "字母拼拼乐", "🔤", "打乱字母排排好", 0xFFA78BFA),
-        new GameDef("grammar", "语法小侦探", "🕵️", "找出正确的句子", 0xFFFFD166),
+        new GameDef("grammar", "语法小侦探", "🕵️", "找答案，读整句", 0xFFFFD166),
         new GameDef("whack", "单词打地鼠", "🔨", "敲中指定的单词", 0xFFF472B6),
         new GameDef("e2c", "英译汉挑战", "🌏", "看英文，选中文意思", 0xFF60A5FA),
-        new GameDef("c2e", "汉译英挑战", "🈶", "看中文，选英文单词", 0xFF34D399)
+        new GameDef("c2e", "汉译英挑战", "🈶", "看中文，选英文单词", 0xFF34D399),
+        new GameDef("flash", "闪电记忆", "⚡", "看一眼就藏起来", 0xFFFFA94D),
+        new GameDef("bomb", "单词炸弹", "💣", "限时拆弹更刺激", 0xFFEF5B5B),
+        new GameDef("dictation", "听写小达人", "✍️", "听发音，写出单词", 0xFF8B5CF6)
     };
 
     private static String[][] skit(String a, String b, String c, String d, String e, String f) {

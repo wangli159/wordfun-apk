@@ -30,6 +30,8 @@ public final class WordRepo {
     private final List<GameWord> builtin = new ArrayList<>();
     private final Map<String, String> meaningIndex = new HashMap<>();
     private List<GameWord> custom = new ArrayList<>();
+    /** 用户自己上传的训练句子，{英文句子, 中文}，用于语法挖空与整句朗读。 */
+    private final List<String[]> sentences = new ArrayList<>();
     private final Context ctx;
 
     private WordRepo(Context c) { this.ctx = c.getApplicationContext(); load(); }
@@ -101,6 +103,7 @@ public final class WordRepo {
         } catch (Exception ignored) {}
 
         loadCustom();
+        loadSentences();
     }
 
     private String shorten(String zh) {
@@ -127,6 +130,7 @@ public final class WordRepo {
     public List<GameWord> builtin() { return builtin; }
     public List<GameWord> allTextbook() { return allTextbook; }
     public List<GameWord> custom() { return custom; }
+    public List<String[]> customSentences() { return sentences; }
 
     public List<GameWord> wordsFor(String source) {
         List<GameWord> out = new ArrayList<>();
@@ -211,7 +215,10 @@ public final class WordRepo {
             g.custom = true; g.emoji = "✏️"; g.bookTitle = "我的词库";
             custom.add(g); added++;
         }
-        if (added > 0) saveCustom();
+        if (added > 0) {
+            saveCustom();
+            AppStore.setTrainSource(ctx, "custom");   // 导入即生效：所有小游戏和训练都用这批词
+        }
         return added;
     }
 
@@ -239,7 +246,10 @@ public final class WordRepo {
             g.custom = true; g.emoji = "✏️"; g.bookTitle = "我的词库";
             custom.add(g); added++;
         }
-        if (added > 0) saveCustom();
+        if (added > 0) {
+            saveCustom();
+            AppStore.setTrainSource(ctx, "custom");
+        }
         return added;
     }
 
@@ -252,6 +262,64 @@ public final class WordRepo {
             custom.get(index).meaning = meaning;
             saveCustom();
         }
+    }
+
+    /* ---------------- 用户上传的训练句子 ---------------- */
+
+    private void loadSentences() {
+        sentences.clear();
+        try {
+            JSONArray a = new JSONArray(AppStore.get(ctx, "custom_sentences", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                String en = o.optString("en").trim();
+                if (en.isEmpty()) continue;
+                sentences.add(new String[]{en, o.optString("zh")});
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public void saveSentences() {
+        JSONArray a = new JSONArray();
+        for (String[] s : sentences) {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("en", s[0]);
+                o.put("zh", s.length > 1 && s[1] != null ? s[1] : "");
+            } catch (Exception ignored) {}
+            a.put(o);
+        }
+        AppStore.set(ctx, "custom_sentences", a.toString());
+    }
+
+    /** 追加训练句子（按英文原文去重），返回实际新增条数。 */
+    public int addSentences(List<String[]> in) {
+        int added = 0;
+        for (String[] s : in) {
+            if (s == null || s.length == 0 || s[0] == null) continue;
+            String en = s[0].trim().replaceAll("\\s+", " ");
+            if (en.length() < 3) continue;
+            boolean dup = false;
+            for (String[] old : sentences) if (old[0].equalsIgnoreCase(en)) { dup = true; break; }
+            if (dup) continue;
+            sentences.add(new String[]{en, s.length > 1 && s[1] != null ? s[1].trim() : ""});
+            added++;
+        }
+        if (added > 0) saveSentences();
+        return added;
+    }
+
+    public void removeSentence(int index) {
+        if (index >= 0 && index < sentences.size()) { sentences.remove(index); saveSentences(); }
+    }
+
+    public void clearSentences() { sentences.clear(); saveSentences(); }
+
+    /** 清空用户词库（连带把训练词库回退到教材全量，避免留下空词库）。 */
+    public void clearCustom() {
+        custom.clear();
+        saveCustom();
+        if ("custom".equals(AppStore.trainSource(ctx))) AppStore.setTrainSource(ctx, "all");
     }
 
     public void reload() { load(); }

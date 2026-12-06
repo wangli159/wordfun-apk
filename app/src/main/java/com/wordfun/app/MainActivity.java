@@ -97,9 +97,31 @@ public class MainActivity extends Activity {
         switch (which) {
             case 0: showHome(); break;
             case 1: showLibrary(); break;
-            case 2: chooseTraining(); break;
+            case 2: showGames(); break;
             case 3: showSkit(WordRepo.get(this).builtin().get(0)); break;
             case 4: showProfile(); break;
+        }
+    }
+
+    private void toast(String s) {
+        android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /** 当前训练词库的中文名，带词数，让用户一眼看出「导入的词已经在用」。 */
+    private String sourceLabel(String s) {
+        if (s == null) return "全部词库";
+        switch (s) {
+            case "custom":
+                return "我的导入词（" + WordRepo.get(this).custom().size() + " 个）";
+            case "builtin": return "趣味内置词";
+            case "all": return "全部教材词";
+            case "primary": return "小学 PEP";
+            case "junior": return "初中新目标";
+            case "senior": return "高中 2019";
+            default:
+                for (WordRepo.Book b : WordRepo.get(this).books())
+                    if (b.id.equals(s)) return b.title;
+                return "教材词库";
         }
     }
 
@@ -161,11 +183,15 @@ public class MainActivity extends Activity {
         page.addView(hero);
         screen(page, 0);
 
-        content.addView(section("🎯 针对性训练（用我上传的词）", v -> {
-            AppStore.setTrainSource(this, "custom"); chooseGame();
-        }));
+        content.addView(section("🎯 针对性训练（我的词汇 + 句子）",
+                v -> startActivity(new Intent(this, TrainActivity.class))));
         content.addView(targetGrid());
-        content.addView(section("🎮 玩游戏记单词", v -> chooseTraining()));
+        LinearLayout trCard = card(0xFFF0E9FF);
+        trCard.addView(Ui.text(this, "🎯 上传 / 设置训练内容", 14, INK));
+        trCard.addView(Ui.text(this, "单独入口：自定义训练词汇和训练句子，设置一次全局通用", 11, MUTED));
+        trCard.setOnClickListener(v -> startActivity(new Intent(this, TrainActivity.class)));
+        content.addView(trCard);
+        content.addView(section("🎮 玩游戏记单词", v -> showGames()));
         content.addView(gameGrid());
         content.addView(section("🎬 搞笑单词小剧场", v -> showSkit(WordRepo.get(this).builtin().get(0))));
         LinearLayout banner = card(WHITE);
@@ -206,6 +232,12 @@ public class MainActivity extends Activity {
                 c.addView(n);
                 c.addView(Ui.text(this, descs[j], 10, MUTED));
                 c.setOnClickListener(v -> {
+                    if (WordRepo.get(this).custom().isEmpty()
+                            && WordRepo.get(this).customSentences().isEmpty()) {
+                        toast("先上传训练词汇，练起来更有针对性");
+                        startActivity(new Intent(this, TrainActivity.class));
+                        return;
+                    }
                     AppStore.setTrainSource(this, "custom");
                     startGame(gid);
                 });
@@ -232,7 +264,7 @@ public class MainActivity extends Activity {
                 n.setTypeface(null, Typeface.BOLD);
                 c.addView(n);
                 c.addView(Ui.text(this, g.desc, 10, MUTED));
-                c.setOnClickListener(v -> chooseTraining());
+                c.setOnClickListener(v -> startGame(g.id));
                 row.addView(c);
             }
             grid.addView(row);
@@ -355,32 +387,42 @@ public class MainActivity extends Activity {
         }
     }
 
-    /* ---------------- 训练词库选择 ---------------- */
-    private void chooseTraining() {
+    /* ---------------- 玩游戏（一次导入，全部通用） ---------------- */
+    private void showGames() {
+        LinearLayout page = Ui.col(this);
+        page.addView(Ui.text(this, "🎮 玩游戏记单词", 19, INK));
+        page.addView(Ui.text(this, "共 " + WordData.GAMES.length + " 款小玩法", 12, MUTED));
+        screen(page, 2);
+
+        String src = AppStore.trainSource(this);
+        List<GameWord> pool = WordRepo.get(this).wordsFor(src);
+        LinearLayout info = card(0xFFE4F9F7);
+        info.addView(Ui.text(this, "训练词库：" + sourceLabel(src), 14, INK));
+        info.addView(Ui.text(this, pool.isEmpty()
+                ? "还没有词，先点这里导入自己的单词"
+                : "共 " + pool.size() + " 个词 · 点这里可切换词库", 11, MUTED));
+        info.setOnClickListener(v -> pickSource());
+        content.addView(info);
+
+        content.addView(section("👇 点一个直接开始", null));
+        content.addView(gameGrid());
+    }
+
+    /** 切换训练词库；导入的单词默认就是训练词库，一般不需要来这里改。 */
+    private void pickSource() {
         String cur = AppStore.trainSource(this);
-        String[] names = {"趣味内置词", "全部教材词", "小学 PEP", "初中新目标", "高中 2019", "我的导入词"};
-        final String[] ids = {"builtin", "all", "primary", "junior", "senior", "custom"};
+        String[] names = {"我的导入词", "趣味内置词", "全部教材词", "小学 PEP", "初中新目标", "高中 2019"};
+        final String[] ids = {"custom", "builtin", "all", "primary", "junior", "senior"};
         int checked = 0;
         for (int i = 0; i < ids.length; i++) if (ids[i].equals(cur)) checked = i;
         new AlertDialog.Builder(this)
-                .setTitle("第 1 步：选择训练词库")
-                .setMessage("选「我的导入词」可针对你拍照 / 上传的单词训练")
-                .setSingleChoiceItems(names, checked, (d, which) -> {
+                .setTitle("选择训练词库")
+                .setMessage("导入的单词会自动成为训练词库，通常不用改这里")
+                .setSingleChoiceItems(names, checked, (dlg, which) -> {
                     AppStore.setTrainSource(this, ids[which]);
-                    d.dismiss();
-                    chooseGame();
+                    dlg.dismiss();
+                    showGames();
                 })
-                .setNegativeButton("取消", null)
-                .show();
-    }
-
-    private void chooseGame() {
-        final WordData.GameDef[] gs = WordData.GAMES;
-        String[] names = new String[gs.length];
-        for (int i = 0; i < gs.length; i++) names[i] = gs[i].emoji + "  " + gs[i].name;
-        new AlertDialog.Builder(this)
-                .setTitle("第 2 步：选择训练方式")
-                .setItems(names, (d, which) -> startGame(gs[which].id))
                 .setNegativeButton("取消", null)
                 .show();
     }
@@ -454,7 +496,7 @@ public class MainActivity extends Activity {
         info.addView(infoRow("意思", w.meaning));
         info.addView(infoRow("单元", w.unit == null ? (w.bookTitle == null ? "-" : w.bookTitle) : w.unit));
         Button go = Ui.button(this, "用这个单词玩游戏 →", CORAL, WHITE, 14);
-        go.setOnClickListener(v -> chooseTraining());
+        go.setOnClickListener(v -> showGames());
         info.addView(go);
         content.addView(info);
     }
@@ -588,6 +630,10 @@ public class MainActivity extends Activity {
         Button imp = Ui.button(this, "拍照 / 相册 / 教材 / 粘贴 导入单词", 0xFFE4F9F7, INK, 14);
         imp.setOnClickListener(v -> startActivity(new Intent(this, ImportActivity.class)));
         content.addView(imp);
+
+        Button train = Ui.button(this, "🎯 针对性训练：设置训练词汇与句子", 0xFFF0E9FF, INK, 14);
+        train.setOnClickListener(v -> startActivity(new Intent(this, TrainActivity.class)));
+        content.addView(train);
 
         content.addView(section("🏅 徽章与统计", null));
         int stars = AppStore.stars(this);
