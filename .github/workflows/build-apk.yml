@@ -12,6 +12,16 @@ jobs:
       - name: 检出源码
         uses: actions/checkout@v4
 
+      - name: 准备内置语音包
+        run: |
+          mkdir -p app/src/main/assets
+          if [ ! -s app/src/main/assets/voice.zip ]; then
+            echo "从 Release 下载语音包..."
+            curl -sSL --retry 3 -o app/src/main/assets/voice.zip \
+              "https://github.com/${{ github.repository }}/releases/download/voice-pack-v1/voice.zip"
+          fi
+          ls -lh app/src/main/assets/voice.zip
+
       - name: 设置 JDK 17
         uses: actions/setup-java@v4
         with:

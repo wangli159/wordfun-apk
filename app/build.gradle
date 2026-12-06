@@ -25,6 +25,11 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+
+    // 内置语音包和音频本身已经是压缩格式，再压一遍只是浪费时间
+    androidResources {
+        noCompress 'zip', 'ogg'
+    }
 }
 
 // 本工程刻意保持「零第三方依赖」：只用 Android 系统自带 API。
