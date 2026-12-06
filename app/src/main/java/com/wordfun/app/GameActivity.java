@@ -94,11 +94,19 @@ public class GameActivity extends Activity {
             emptyPool = true;
         }
         setStatus(emptyPool
-                ? "还没导入单词，先用趣味内置词（" + pool.size() + " 个）"
-                : "训练词库：" + sourceName() + " · " + pool.size() + " 词");
+                ? "还没导入单词，先用趣味内置词（" + pool.size() + " 个）· 每局 " + AppStore.rounds(this) + " 题"
+                : "训练词库：" + sourceName() + " · " + pool.size() + " 词 · 每局 "
+                        + AppStore.rounds(this) + " 题");
+        // 点一下状态行就能改每局题数，不用退回「我的」去找
+        status.setOnClickListener(v -> pickRounds());
 
         Speaker.get(this).setAccent(AppStore.accent(this));
 
+        startGame();
+    }
+
+    /** 开一局（换每局题数后也走这里重开）。 */
+    private void startGame() {
         switch (gameId) {
             case "listen": setupListen(); break;
             case "spell": setupSpell(); break;
@@ -114,6 +122,27 @@ public class GameActivity extends Activity {
         }
     }
 
+    /** 每局玩几个词：5 / 8 / 10 / 15 / 20。 */
+    private void pickRounds() {
+        final int[] opts = {5, 8, 10, 15, 20};
+        String[] labels = {"5 个（热身）", "8 个", "10 个（推荐）", "15 个（加量）", "20 个（挑战）"};
+        int cur = AppStore.rounds(this);
+        int sel = 2;
+        for (int i = 0; i < opts.length; i++) if (opts[i] == cur) sel = i;
+        for (int i = 0; i < labels.length; i++) {
+            if (i == sel) labels[i] = "✓ " + labels[i];
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("每局玩几个词？")
+                .setItems(labels, (d, w) -> {
+                    AppStore.setRounds(this, opts[w]);
+                    setStatus("已设为每局 " + opts[w] + " 题 · 重新开始一局");
+                    startGame();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private int pad() { return getResources().getConfiguration().screenWidthDp >= 600 ? 26 : 16; }
     private boolean tablet() { return getResources().getConfiguration().screenWidthDp >= 600; }
 
@@ -122,6 +151,7 @@ public class GameActivity extends Activity {
         if ("builtin".equals(s)) return "趣味内置词";
         if ("custom".equals(s)) return "我的导入词";
         if ("all".equals(s)) return "全部教材词";
+        if ("jingtong".equals(s)) return "小学 人教精通版";
         if ("primary".equals(s)) return "小学 PEP";
         if ("junior".equals(s)) return "初中新目标";
         if ("senior".equals(s)) return "高中 2019";
@@ -317,7 +347,7 @@ public class GameActivity extends Activity {
     private GameWord listenWord;
     private List<GameWord> listenOptions;
 
-    private void setupListen() { correct = 0; round = 1; total = 6; nextListen(); }
+    private void setupListen() { correct = 0; round = 1; total = AppStore.rounds(this); nextListen(); }
 
     private void nextListen() {
         if (round > total) { finishGame(correct, total); return; }
@@ -370,7 +400,7 @@ public class GameActivity extends Activity {
     private StringBuilder spellFilled;
     private List<Character> spellLetters;
 
-    private void setupSpell() { correct = 0; round = 1; total = 5; nextSpell(); }
+    private void setupSpell() { correct = 0; round = 1; total = AppStore.rounds(this); nextSpell(); }
 
     private void nextSpell() {
         if (round > total) { finishGame(correct, total); return; }
@@ -453,7 +483,7 @@ public class GameActivity extends Activity {
     private TextView grammarFullLine;
 
     private void setupGrammar() {
-        correct = 0; round = 1; total = 5;
+        correct = 0; round = 1; total = AppStore.rounds(this);
         List<WordData.GrammarQ> all = new ArrayList<>(Arrays.asList(WordData.GRAMMAR));
         all.addAll(articleQuestions());
         all.addAll(sentenceQuestions());
@@ -598,7 +628,7 @@ public class GameActivity extends Activity {
     private GameWord e2cWord;
     private List<GameWord> e2cOptions;
 
-    private void setupE2C() { correct = 0; round = 1; total = 6; nextE2C(); }
+    private void setupE2C() { correct = 0; round = 1; total = AppStore.rounds(this); nextE2C(); }
 
     private void nextE2C() {
         if (round > total) { finishGame(correct, total); return; }
@@ -646,7 +676,7 @@ public class GameActivity extends Activity {
     private GameWord c2eWord;
     private List<GameWord> c2eOptions;
 
-    private void setupC2E() { correct = 0; round = 1; total = 6; nextC2E(); }
+    private void setupC2E() { correct = 0; round = 1; total = AppStore.rounds(this); nextC2E(); }
 
     private void nextC2E() {
         if (round > total) { finishGame(correct, total); return; }
@@ -716,7 +746,7 @@ public class GameActivity extends Activity {
     private boolean whackLocked = false;
     private List<Button> holes = new ArrayList<>();
 
-    private void setupWhack() { correct = 0; round = 1; total = 8; lives = 3; nextWhack(); }
+    private void setupWhack() { correct = 0; round = 1; total = Math.max(6, AppStore.rounds(this)); lives = 3; nextWhack(); }
 
     private void nextWhack() {
         if (round > total || lives <= 0) { finishGame(correct, total); return; }
@@ -792,7 +822,7 @@ public class GameActivity extends Activity {
     /* ---------------- 8. 闪电记忆：看一眼就藏起来 ---------------- */
     private GameWord flashWord;
 
-    private void setupFlash() { correct = 0; round = 1; total = 6; nextFlash(); }
+    private void setupFlash() { correct = 0; round = 1; total = AppStore.rounds(this); nextFlash(); }
 
     private void nextFlash() {
         if (round > total) { finishGame(correct, total); return; }
@@ -860,7 +890,7 @@ public class GameActivity extends Activity {
     private GameWord bombWord;
     private int bombLeft = 8;
 
-    private void setupBomb() { correct = 0; round = 1; total = 6; nextBomb(); }
+    private void setupBomb() { correct = 0; round = 1; total = AppStore.rounds(this); nextBomb(); }
 
     private void nextBomb() {
         if (round > total) { finishGame(correct, total); return; }
@@ -956,7 +986,7 @@ public class GameActivity extends Activity {
     /* ---------------- 10. 听写小达人：听发音写单词 ---------------- */
     private GameWord dictWord;
 
-    private void setupDictation() { correct = 0; round = 1; total = 5; nextDictation(); }
+    private void setupDictation() { correct = 0; round = 1; total = AppStore.rounds(this); nextDictation(); }
 
     private void nextDictation() {
         if (round > total) { finishGame(correct, total); return; }
@@ -1014,7 +1044,7 @@ public class GameActivity extends Activity {
 
     /* ---------------- 11. 拆词小工匠：拆开零件再拼回来 ---------------- */
 
-    private void setupSplit() { correct = 0; round = 1; total = 5; nextSplit(); }
+    private void setupSplit() { correct = 0; round = 1; total = AppStore.rounds(this); nextSplit(); }
 
     /** 随机找一个拆得出 2 块以上的词，优先能拆出词缀 / 复合词的。 */
     private GameWord pickSplittable() {

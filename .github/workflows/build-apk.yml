@@ -16,9 +16,12 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           if [ ! -s app/src/main/assets/voice.zip ]; then
-            echo "从 Release 下载语音包..."
-            curl -sSL --retry 3 -o app/src/main/assets/voice.zip \
-              "https://github.com/${{ github.repository }}/releases/download/voice-pack-v1/voice.zip"
+            for TAG in voice-pack-v2 voice-pack-v1; do
+              echo "尝试从 Release $TAG 下载语音包..."
+              curl -sSL --retry 3 -f -o app/src/main/assets/voice.zip \
+                "https://github.com/${{ github.repository }}/releases/download/$TAG/voice.zip" && break
+              echo "  $TAG 没有，换下一个"
+            done
           fi
           ls -lh app/src/main/assets/voice.zip
 

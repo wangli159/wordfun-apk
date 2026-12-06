@@ -6,6 +6,8 @@ on:
     paths:
       - 'tools/gen_voice.py'
       - '.github/workflows/gen-voice.yml'
+      # 教材词表一变（例如新增人教精通版），语音包要跟着重新合成
+      - 'app/src/main/assets/textbooks/*.json'
 
 jobs:
   gen:

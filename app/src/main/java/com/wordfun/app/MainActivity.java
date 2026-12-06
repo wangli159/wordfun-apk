@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
                 return "我的导入词（" + WordRepo.get(this).custom().size() + " 个）";
             case "builtin": return "趣味内置词";
             case "all": return "全部教材词";
+            case "jingtong": return "小学 人教精通版";
             case "primary": return "小学 PEP";
             case "junior": return "初中新目标";
             case "senior": return "高中 2019";
@@ -512,8 +513,9 @@ public class MainActivity extends Activity {
     /** 切换训练词库；导入的单词默认就是训练词库，一般不需要来这里改。 */
     private void pickSource() {
         String cur = AppStore.trainSource(this);
-        String[] names = {"我的导入词", "趣味内置词", "全部教材词", "小学 PEP", "初中新目标", "高中 2019"};
-        final String[] ids = {"custom", "builtin", "all", "primary", "junior", "senior"};
+        String[] names = {"我的导入词", "趣味内置词", "全部教材词", "小学 人教精通版",
+                "小学 PEP", "初中新目标", "高中 2019"};
+        final String[] ids = {"custom", "builtin", "all", "jingtong", "primary", "junior", "senior"};
         int checked = 0;
         for (int i = 0; i < ids.length; i++) if (ids[i].equals(cur)) checked = i;
         new AlertDialog.Builder(this)
@@ -714,7 +716,7 @@ public class MainActivity extends Activity {
         content.addView(voiceState);
 
         content.addView(Ui.text(this,
-                "语音已经打包进 App 里（5000 多个教材词，美式 / 英式各一套真人音色），"
+                "语音已经打包进 App 里（7000 多个教材词，美式 / 英式各一套真人音色），"
                 + "不用手机装任何语音库，也不用联网。你自己新造的词才会借用手机语音。",
                 11, MUTED));
 
@@ -735,8 +737,31 @@ public class MainActivity extends Activity {
             content.addView(fixVoice);
         }
 
+        content.addView(section("🎮 每局玩几个词", null));
+        int rcur = AppStore.rounds(this);
+        int[] ropts = {5, 8, 10, 15, 20};
+        LinearLayout rr = Ui.row(this);
+        for (int rn : ropts) {
+            boolean on = rcur == rn;
+            Button b = Ui.button(this, String.valueOf(rn),
+                    on ? CORAL : 0xFFF0EAF5, on ? WHITE : INK, 13);
+            b.setOnClickListener(v -> {
+                AppStore.setRounds(this, rn);
+                showProfile();
+                toast("已设为每局 " + rn + " 个词");
+            });
+            LinearLayout.LayoutParams bp = Ui.lp(0, Ui.dp(this, 46), 1);
+            bp.setMargins(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
+            rr.addView(b, bp);
+        }
+        content.addView(rr);
+        TextView roundTip = Ui.text(this,
+                "现在：每局 " + rcur + " 题。小游戏里点顶部那行字也能直接改，改完自动重开一局。", 11, MUTED);
+        roundTip.setGravity(Gravity.LEFT);
+        content.addView(roundTip);
+
         content.addView(section("📥 词库管理", null));
-        Button imp = Ui.button(this, "拍照 / 相册 / 教材 / 粘贴 导入单词", 0xFFE4F9F7, INK, 14);
+        Button imp = Ui.button(this, "拍照 / 相册 / 文件 / 教材 / 粘贴 导入单词", 0xFFE4F9F7, INK, 14);
         imp.setOnClickListener(v -> startActivity(new Intent(this, ImportActivity.class)));
         content.addView(imp);
 

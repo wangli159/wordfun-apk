@@ -2,6 +2,7 @@ package com.wordfun.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,7 +13,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -24,26 +28,41 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 导入自己的单词：拍照 / 相册选图后照着图录词、纯文本批量粘贴、从教材词表挑选。
- * 本类刻意不依赖任何第三方库（不用 OCR SDK、不用 FileProvider），
- * 只使用 Android 系统自带能力，保证在任意电脑上 Gradle 同步都能一次成功。
+ * 导入自己的单词：拍照识别 / 相册选图 / 文件（txt、csv）/ 教材挑选 / 纯文本粘贴。
+ * 拍照与相册走 ML Kit 离线文字识别（模型在 APK 里，不需要联网），
+ * 识别结果先放进可编辑的文本框，确认后再导入，避免认错字。
  */
 public class ImportActivity extends Activity {
 
-    private static final int REQ_CAMERA = 1, REQ_GALLERY = 2, REQ_PERM = 3;
+    private static final int REQ_CAMERA = 1, REQ_GALLERY = 2, REQ_PERM = 3, REQ_FILE = 4,
+            REQ_CAMERA_THUMB = 5;
     private static final int INK = 0xFF2F2A41, MUTED = 0xFF8B879C;
     private static final int CORAL = 0xFFFF6B6B, PAPER = 0xFFFFF9F2, WHITE = 0xFFFFFFFF;
     private static final int TEAL = 0xFF4ECDC4, PURPLE = 0xFFA78BFA, AMBER = 0xFFFFD166;
+    private static final int GREEN = 0xFF43C77A;
 
     private LinearLayout area;
     private EditText preview;
     private TextView result;
     private Uri cameraUri;
+
+    /** 自动识别相关：保留当前图片位图，方便「再识别一次」。 */
+    private Bitmap lastBmp;
+    private TextRecognizer recognizer;
+    private TextView ocrState;
+    private EditText ocrBox;
+    private TextView ocrCount;
 
     /** 看图录词时，本次已录入的词（word + meaning），用于实时回显。 */
     private final List<String[]> typed = new ArrayList<>();
@@ -82,19 +101,23 @@ public class ImportActivity extends Activity {
         Ui.round(card, WHITE, 20);
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
         card.addView(Ui.text(this, "选择导入方式", 17, INK));
-        TextView tip = Ui.text(this, "导入一次，10 个小游戏和针对性训练都会自动用这批词，不用再单独导入",
+        TextView tip = Ui.text(this, "导入一次，11 个小游戏和针对性训练都会自动用这批词，不用再单独导入",
                 12, MUTED);
         card.addView(tip);
 
-        Button camera = Ui.button(this, "拍照 · 拍下单词表", CORAL, WHITE, 15);
+        Button camera = Ui.button(this, "📷 拍照 · 自动识别单词表", CORAL, WHITE, 15);
         camera.setOnClickListener(v -> takePhoto());
         card.addView(camera);
 
-        Button gallery = Ui.button(this, "从相册选择图片", TEAL, WHITE, 15);
+        Button gallery = Ui.button(this, "🖼 从相册选图片 · 自动识别", TEAL, WHITE, 15);
         gallery.setOnClickListener(v -> pickImage());
         card.addView(gallery);
 
-        Button book = Ui.button(this, "从人教版教材挑选", PURPLE, WHITE, 15);
+        Button file = Ui.button(this, "📄 从文件导入（.txt / .csv）", 0xFF7ED0C4, WHITE, 15);
+        file.setOnClickListener(v -> pickFile());
+        card.addView(file);
+
+        Button book = Ui.button(this, "📚 从教材挑选（精通版 / PEP）", PURPLE, WHITE, 15);
         book.setOnClickListener(v -> showBooks());
         card.addView(book);
 
@@ -141,17 +164,22 @@ public class ImportActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_PERM);
             return;
         }
+        // Android 11+ 不能再用 resolveActivity 判断（包可见性限制会误判成「没有相机」），
+        // 直接启动、失败再兜底，这才是能真正调起来相机的写法。
         try {
             cameraUri = newImageUri();
-            if (cameraUri == null) { toast("无法创建照片文件，请改用相册选图"); return; }
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-            i.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
-            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (i.resolveActivity(getPackageManager()) != null) {
+            if (cameraUri != null) {
+                i.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivityForResult(i, REQ_CAMERA);
             } else {
-                toast("没有找到相机应用，请改用相册选图");
+                // 存不进相册（少数机型 / 存储已满）时，退回缩略图模式，起码能拍
+                startActivityForResult(i, REQ_CAMERA_THUMB);
             }
+        } catch (ActivityNotFoundException e) {
+            toast("这台手机没有相机应用，请改用「从相册选图片」或「从文件导入」");
         } catch (Exception e) {
             toast("相机启动失败：" + e.getMessage());
         }
@@ -190,16 +218,104 @@ public class ImportActivity extends Activity {
         startActivityForResult(Intent.createChooser(i, "选择图片"), REQ_GALLERY);
     }
 
+    /* ---------------- 文件导入：txt / csv ---------------- */
+
+    private void pickFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "text/plain", "text/csv", "text/comma-separated-values",
+                "application/csv", "application/vnd.ms-excel", "application/octet-stream"});
+        try {
+            startActivityForResult(Intent.createChooser(i, "选择词表文件"), REQ_FILE);
+        } catch (Exception e) {
+            toast("没有可用的文件选择器：" + e.getMessage());
+        }
+    }
+
+    private String fileName(Uri uri) {
+        String name = null;
+        try (android.database.Cursor c = getContentResolver()
+                .query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (i >= 0) name = c.getString(i);
+            }
+        } catch (Exception ignored) {}
+        return name == null ? "所选文件" : name;
+    }
+
+    /** 读文本文件：先按 UTF-8 解，出现乱码再按 GBK 解（国内不少词表是 GBK）。 */
+    private String readText(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 8 * 1024 * 1024) break;
+            }
+            byte[] b = bos.toByteArray();
+            String s = new String(b, "UTF-8");
+            if (s.indexOf('\uFFFD') >= 0) {
+                try { s = new String(b, "GBK"); } catch (Exception ignored) {}
+            }
+            return s.replace("\uFEFF", "");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void importFile(Uri uri) {
+        String text = readText(uri);
+        if (TextUtils.isEmpty(text)) {
+            toast("文件读不出来，换一个 txt / csv 文件试试");
+            return;
+        }
+        List<String[]> pairs = parsePairs(text);
+        if (pairs.isEmpty()) {
+            toast("文件里没有找到英文单词");
+            return;
+        }
+        int n = savePairs(pairs);
+        String name = fileName(uri);
+        toast("已从「" + name + "」导入 " + n + " 个单词");
+        area.removeAllViews();
+        showMenu();
+        if (result != null) {
+            result.setText("已从「" + name + "」导入 " + n + " 个单词，去玩游戏吧");
+        }
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK) return;
+
+        if (req == REQ_FILE) {
+            if (data != null && data.getData() != null) importFile(data.getData());
+            return;
+        }
+        if (req == REQ_CAMERA_THUMB) {
+            Bitmap thumb = null;
+            if (data != null && data.getExtras() != null) {
+                Object o = data.getExtras().get("data");
+                if (o instanceof Bitmap) thumb = (Bitmap) o;
+            }
+            if (thumb == null) { toast("没有拍到照片"); return; }
+            lastBmp = thumb;
+            showPhoto(null);
+            return;
+        }
+
         Uri uri = null;
         if (req == REQ_CAMERA) uri = cameraUri;
         else if (req == REQ_GALLERY && data != null) uri = data.getData();
         if (uri == null) { toast("没有拿到图片"); return; }
         if (req == REQ_CAMERA) finishPending(uri);
-        showPhoto(uri);
+        showPhotoUri(uri);
     }
 
     /** Android 10+ 拍照后要把 IS_PENDING 清掉，照片才会真正落到相册。 */
@@ -234,45 +350,95 @@ public class ImportActivity extends Activity {
         }
     }
 
-    /* ---------------- 看图录词：图片贴在屏幕上方，照着打一遍，中文自动带出 ---------------- */
+    private void showPhotoUri(Uri uri) {
+        Bitmap bmp = decode(uri);
+        if (bmp == null) { toast("图片读取失败，请换一张试试"); return; }
+        lastBmp = bmp;
+        showPhoto(uri);
+    }
+
+    /* ---------------- 图片页：自动识别 + 手动兜底 ---------------- */
 
     private void showPhoto(Uri uri) {
-        Bitmap bmp = decode(uri);
+        final Bitmap bmp = lastBmp;
         if (bmp == null) { toast("图片读取失败，请换一张试试"); return; }
 
         area.removeAllViews();
         typed.clear();
 
         LinearLayout head = Ui.row(this);
-        head.addView(backButton(v -> showMenu()), Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36), 0));
+        head.addView(backButton(v -> { lastBmp = null; showMenu(); }),
+                Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36), 0));
         TextView back2 = Ui.text(this, "回到导入方式", 13, MUTED);
         back2.setGravity(Gravity.LEFT);
-        back2.setOnClickListener(v -> showMenu());
+        back2.setOnClickListener(v -> { lastBmp = null; showMenu(); });
         head.addView(back2, Ui.lp(0, Ui.dp(this, 36), 1));
         area.addView(head);
-
-        LinearLayout tipCard = Ui.col(this);
-        Ui.round(tipCard, 0xFFFFF0F0, 14);
-        tipCard.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        TextView tip = Ui.text(this, "照着上面的图片，把单词打一遍 —— 打的过程就是第一次记忆。中文意思会自动填好，看不清的可以自己改。", 12, 0xFF9A4A4A);
-        tip.setGravity(Gravity.LEFT);
-        tipCard.addView(tip);
-        area.addView(tipCard);
 
         ImageView img = new ImageView(this);
         img.setImageBitmap(bmp);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
         Ui.round(img, WHITE, 14);
-        // 图片区高度：手机 300dp，平板（宽屏）420dp
-        int h = getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 420 : 300;
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, h));
-        area.addView(img, ip);
+        int h = getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 380 : 260;
+        area.addView(img, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, h)));
 
-        // 输入区
+        /* ---- 自动识别卡片 ---- */
+        LinearLayout ocrCard = Ui.col(this);
+        Ui.round(ocrCard, WHITE, 16);
+        ocrCard.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+
+        ocrState = Ui.text(this, "正在识别图片里的英文单词…", 12, MUTED);
+        ocrState.setGravity(Gravity.LEFT);
+        ocrCard.addView(ocrState);
+
+        ocrBox = new EditText(this);
+        ocrBox.setHint("识别结果会出现在这里，可以改（每行：英文 中文）");
+        ocrBox.setMinLines(6);
+        ocrBox.setGravity(Gravity.TOP | Gravity.LEFT);
+        ocrBox.setTextSize(15);
+        Ui.round(ocrBox, 0xFFF7F3FA, 12);
+        ocrBox.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
+        ocrCard.addView(ocrBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 140)));
+
+        ocrCount = Ui.text(this, "", 12, MUTED);
+        ocrCount.setGravity(Gravity.LEFT);
+        ocrCard.addView(ocrCount);
+        ocrBox.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable s) {
+                int n = parsePairs(s.toString()).size();
+                ocrCount.setText(n > 0 ? "待导入 " + n + " 个单词" : "还没有可导入的单词");
+            }
+        });
+
+        LinearLayout btnRow = Ui.row(this);
+        Button learn = Ui.button(this, "导入识别结果", CORAL, WHITE, 14);
+        learn.setOnClickListener(v -> {
+            List<String[]> pairs = parsePairs(ocrBox.getText().toString());
+            if (pairs.isEmpty()) { toast("没有可导入的单词，先在框里补全"); return; }
+            int n = savePairs(pairs);
+            toast("成功导入 " + n + " 个单词");
+            lastBmp = null;
+            showMenu();
+        });
+        Button again = Ui.button(this, "再识别一次", 0xFFF0EAF5, INK, 13);
+        again.setOnClickListener(v -> startOcr());
+        btnRow.addView(learn, Ui.lp(0, Ui.dp(this, 48), 1));
+        btnRow.addView(Ui.text(this, " ", 8, INK), Ui.lp(Ui.dp(this, 6), Ui.dp(this, 48), 0));
+        btnRow.addView(again, Ui.lp(0, Ui.dp(this, 48), 1));
+        ocrCard.addView(btnRow);
+        area.addView(ocrCard);
+
+        /* ---- 手动兜底卡片 ---- */
         LinearLayout inputCard = Ui.col(this);
         Ui.round(inputCard, WHITE, 16);
         inputCard.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        TextView mtip = Ui.text(this, "识别不准？照着图片一行一行打也行，打的过程就是记一遍", 12, MUTED);
+        mtip.setGravity(Gravity.LEFT);
+        inputCard.addView(mtip);
 
         final EditText wordIn = new EditText(this);
         wordIn.setHint("打出图片上的英文单词");
@@ -296,11 +462,10 @@ public class ImportActivity extends Activity {
         feed.setGravity(Gravity.LEFT);
         inputCard.addView(feed);
 
-        // 打完英文 → 自动从 6224 词库里带出中文
-        wordIn.addTextChangedListener(new android.text.TextWatcher() {
+        wordIn.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            public void afterTextChanged(android.text.Editable s) {
+            public void afterTextChanged(Editable s) {
                 String w = s.toString().trim();
                 if (w.length() < 2) return;
                 String auto = WordRepo.get(ImportActivity.this).lookup(w);
@@ -326,13 +491,58 @@ public class ImportActivity extends Activity {
         Button done = Ui.button(this, "录完了，导入并开始训练", TEAL, WHITE, 14);
         done.setOnClickListener(v -> {
             if (typed.isEmpty()) { toast("还没有录入单词"); return; }
-            int n = WordRepo.get(ImportActivity.this).addCustomPairs(new ArrayList<>(typed));
+            int n = savePairs(new ArrayList<>(typed));
             toast("成功导入 " + n + " 个单词");
             typed.clear();
+            lastBmp = null;
             showMenu();
         });
         inputCard.addView(done);
         area.addView(inputCard);
+
+        startOcr();
+    }
+
+    /* ---------------- 离线文字识别 ---------------- */
+
+    private void startOcr() {
+        if (lastBmp == null || ocrState == null) return;
+        ocrState.setTextColor(MUTED);
+        ocrState.setText("正在识别图片里的英文单词…");
+        try {
+            if (recognizer == null) {
+                recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            }
+            InputImage image = InputImage.fromBitmap(lastBmp, 0);
+            recognizer.process(image)
+                    .addOnSuccessListener(this, r -> onOcrText(r.getText()))
+                    .addOnFailureListener(this, e ->
+                            ocrState.setText("自动识别失败（" + e.getMessage() + "），用下面的手动录入也行"));
+        } catch (Throwable t) {
+            ocrState.setText("这台手机暂时不能自动识别，用下面的手动录入也行");
+        }
+    }
+
+    private void onOcrText(String raw) {
+        if (ocrState == null || ocrBox == null) return;
+        List<String[]> pairs = parsePairs(raw);
+        if (pairs.isEmpty()) {
+            ocrState.setText("没认出单词来：把单词表拍正、离近一点再试，或在下面手动打");
+            return;
+        }
+        ocrBox.setText(toLines(pairs));
+        ocrState.setTextColor(GREEN);
+        ocrState.setText("识别到 " + pairs.size() + " 个单词 —— 改好框里的内容，再点「导入识别结果」");
+    }
+
+    private String toLines(List<String[]> pairs) {
+        StringBuilder sb = new StringBuilder();
+        for (String[] p : pairs) {
+            sb.append(p[0]);
+            if (p[1] != null && !p[1].isEmpty()) sb.append("  ").append(p[1]);
+            sb.append("\n");
+        }
+        return sb.toString();
     }
 
     private String tail() {
@@ -376,13 +586,28 @@ public class ImportActivity extends Activity {
         return out;
     }
 
+    /** 统一入库：没有中文意思的，用内置 7000 词库自动补上。 */
+    private int savePairs(List<String[]> pairs) {
+        WordRepo repo = WordRepo.get(this);
+        List<String[]> filled = new ArrayList<>();
+        for (String[] p : pairs) {
+            String zh = p[1] == null ? "" : p[1].trim();
+            if (zh.isEmpty()) {
+                String auto = repo.lookup(p[0]);
+                if (!auto.isEmpty()) zh = auto;
+            }
+            filled.add(new String[]{p[0], zh});
+        }
+        return repo.addCustomPairs(filled);
+    }
+
     private void importText() {
         if (preview == null) return;
         String t = preview.getText().toString();
         if (TextUtils.isEmpty(t.trim())) { toast("请先粘贴或输入单词"); return; }
         List<String[]> pairs = parsePairs(t);
         if (pairs.isEmpty()) { toast("没有可导入的英文单词"); return; }
-        int n = WordRepo.get(this).addCustomPairs(pairs);
+        int n = savePairs(pairs);
         toast("成功导入 " + n + " 个单词");
         if (result != null)
             result.setText("已导入 " + n + " 个单词（有中文意思的可直接做英译汉 / 汉译英训练）");
@@ -441,7 +666,7 @@ public class ImportActivity extends Activity {
         area.removeAllViews();
         LinearLayout head = Ui.row(this);
         head.addView(backButton(v -> showMenu()), Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36), 0));
-        head.addView(Ui.text(this, "人教版教材词库 · " + WordRepo.get(this).books().size() + " 册", 16, INK),
+        head.addView(Ui.text(this, "教材词库 · " + WordRepo.get(this).books().size() + " 册", 16, INK),
                 Ui.lp(0, Ui.dp(this, 36), 1));
         area.addView(head);
         for (WordRepo.Book b : WordRepo.get(this).books()) {
@@ -585,4 +810,9 @@ public class ImportActivity extends Activity {
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    @Override protected void onDestroy() {
+        try { if (recognizer != null) recognizer.close(); } catch (Exception ignored) {}
+        super.onDestroy();
+    }
 }

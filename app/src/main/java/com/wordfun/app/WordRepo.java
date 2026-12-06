@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 词库仓库：人教版 20 册教材 + 内置趣味词 + 用户导入词。 */
+/** 词库仓库：人教精通版 8 册 + PEP 小学/初中/高中 20 册 + 内置趣味词 + 用户导入词。 */
 public final class WordRepo {
 
     public static final class Book {
@@ -138,6 +138,10 @@ public final class WordRepo {
         switch (source) {
             case "custom": out.addAll(custom); break;
             case "builtin": out.addAll(builtin); break;
+            case "jingtong":
+                for (GameWord w : allTextbook)
+                    if (w.bookId != null && w.bookId.startsWith("jt-")) out.add(w);
+                break;
             case "primary":
             case "junior":
             case "senior":

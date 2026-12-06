@@ -10,8 +10,8 @@ android {
         applicationId "com.wordfun.app"
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName "5.0"
+        versionCode 7
+        versionName "5.1"
     }
 
     compileOptions {
@@ -32,7 +32,8 @@ android {
     }
 }
 
-// 本工程刻意保持「零第三方依赖」：只用 Android 系统自带 API。
-// 好处：Gradle 同步不需要下载任何外部库，国内网络也能一次编译成功。
+// 唯一的外部依赖：ML Kit 文字识别（拉丁字母，模型直接打进 APK，离线可用）。
+// 拍照 / 相册取图后能自动认出发音标注页上的英文单词，不再靠手打。
 dependencies {
+    implementation 'com.google.mlkit:text-recognition:16.0.0'
 }

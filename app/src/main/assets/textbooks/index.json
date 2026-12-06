@@ -1,5 +1,5 @@
 {
-  "description": "人教版英语词库：小学（三年级起点）+ 初中 + 高中 2019",
+  "description": "人教版英语词库：精通版小学 8 册 + PEP 小学 + 初中 + 高中 2019",
   "stages": [
     "primary",
     "junior",
@@ -7,6 +7,62 @@
   ],
   "generatedAt": "2026-07-15T17:31:42.496Z",
   "books": [
+    {
+      "id": "jt-primary-g3-s1",
+      "title": "人教精通版小学英语 · 三年级上",
+      "stage": "primary",
+      "words": 127,
+      "units": 6
+    },
+    {
+      "id": "jt-primary-g3-s2",
+      "title": "人教精通版小学英语 · 三年级下",
+      "stage": "primary",
+      "words": 107,
+      "units": 6
+    },
+    {
+      "id": "jt-primary-g4-s1",
+      "title": "人教精通版小学英语 · 四年级上",
+      "stage": "primary",
+      "words": 115,
+      "units": 6
+    },
+    {
+      "id": "jt-primary-g4-s2",
+      "title": "人教精通版小学英语 · 四年级下",
+      "stage": "primary",
+      "words": 104,
+      "units": 6
+    },
+    {
+      "id": "jt-primary-g5-s1",
+      "title": "人教精通版小学英语 · 五年级上",
+      "stage": "primary",
+      "words": 96,
+      "units": 6
+    },
+    {
+      "id": "jt-primary-g5-s2",
+      "title": "人教精通版小学英语 · 五年级下",
+      "stage": "primary",
+      "words": 143,
+      "units": 6
+    },
+    {
+      "id": "jt-primary-g6-s1",
+      "title": "人教精通版小学英语 · 六年级上",
+      "stage": "primary",
+      "words": 95,
+      "units": 6
+    },
+    {
+      "id": "jt-primary-g6-s2",
+      "title": "人教精通版小学英语 · 六年级下",
+      "stage": "primary",
+      "words": 81,
+      "units": 3
+    },
     {
       "id": "pep-primary-g3-s1",
       "title": "人教版小学英语 · 三年级上",

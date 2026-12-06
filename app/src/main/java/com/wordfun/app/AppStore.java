@@ -28,6 +28,10 @@ public final class AppStore {
     public static String trainSource(Context c) { return get(c, "trainSource", "builtin"); }
     public static void setTrainSource(Context c, String s) { set(c, "trainSource", s); }
 
+    /** 每局玩几个词（题目数），可选 5 / 8 / 10 / 15 / 20 */
+    public static int rounds(Context c) { return getInt(c, "rounds", 6); }
+    public static void setRounds(Context c, int n) { setInt(c, "rounds", n); }
+
     public static int stars(Context c) { return getInt(c, "stars", 0); }
     public static int games(Context c) { return getInt(c, "games", 0); }
     public static int correct(Context c) { return getInt(c, "correct", 0); }
