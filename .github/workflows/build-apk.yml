@@ -18,11 +18,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 设置 Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: 安装构建工具与平台
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      # GitHub 的 ubuntu-latest 镜像自带 Android SDK，直接用它，
+      # 不再依赖 android-actions/setup-android@v3（该动作内部执行 sdkmanager tools，
+      # 而新版 SDK 已删除 tools 包，会稳定报 exit 1）
+      - name: 准备 Android SDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          if [ ! -d "$SDK" ]; then SDK="$ANDROID_HOME"; fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "使用 SDK: $SDK"
+          ls "$SDK" || true
+          CMD=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          echo "sdkmanager: $CMD"
+          if [ -n "$CMD" ]; then
+            yes | "$CMD" --licenses > /dev/null 2>&1 || true
+            "$CMD" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
 
       - name: 定位工程目录并赋予 Gradle 执行权限
         id: locate
