@@ -34,8 +34,6 @@ public class GameActivity extends Activity {
     private String gameId;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable delayed, whackTick;
-    private TextToSpeech tts;
-    private boolean ttsReady = false;
     private List<GameWord> pool = new ArrayList<>();
 
     private int correct = 0, round = 1, total = 5;
@@ -77,13 +75,7 @@ public class GameActivity extends Activity {
         if (pool.isEmpty()) pool = WordRepo.get(this).builtin();
         setStatus("训练词库：" + sourceName() + " · " + pool.size() + " 词");
 
-        tts = new TextToSpeech(this, s -> {
-            ttsReady = s == TextToSpeech.SUCCESS;
-            if (ttsReady) {
-                int r = tts.setLanguage(AppStore.accent(this) == 1 ? Locale.UK : Locale.US);
-                if (r != TextToSpeech.LANG_AVAILABLE) tts.setLanguage(Locale.US);
-            }
-        });
+        Speaker.get(this).setAccent(AppStore.accent(this));
 
         switch (gameId) {
             case "listen": setupListen(); break;
@@ -111,7 +103,7 @@ public class GameActivity extends Activity {
     }
 
     private void say(String text) {
-        if (ttsReady && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "wordfun");
+        Speaker.get(this).say(text);
     }
     private void clearDelayed() { if (delayed != null) { handler.removeCallbacks(delayed); delayed = null; } }
     private void later(Runnable r, long ms) { clearDelayed(); delayed = r; handler.postDelayed(r, ms); }
@@ -679,7 +671,7 @@ public class GameActivity extends Activity {
 
     @Override protected void onDestroy() {
         clearDelayed(); stopWhackTick();
-        if (tts != null) { tts.stop(); tts.shutdown(); }
+        Speaker.get(this).stop();
         super.onDestroy();
     }
 }

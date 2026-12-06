@@ -28,8 +28,6 @@ public class MainActivity extends Activity {
     private static final int CORAL = 0xFFFF6B6B, PAPER = 0xFFFFF9F2, WHITE = 0xFFFFFFFF;
 
     private LinearLayout content, nav;
-    private TextToSpeech tts;
-    private boolean ttsReady = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable skitTick;
     private boolean playing = false;
@@ -52,10 +50,7 @@ public class MainActivity extends Activity {
         root.addView(nav, np);
         setContentView(root);
 
-        tts = new TextToSpeech(this, s -> {
-            ttsReady = s == TextToSpeech.SUCCESS;
-            if (ttsReady) applyVoice();
-        });
+        Speaker.get(this).setAccent(AppStore.accent(this));
         WordRepo.get(this);
         showHome();
     }
@@ -67,14 +62,11 @@ public class MainActivity extends Activity {
     private int columns() { return isTablet() ? 4 : 2; }
 
     private void applyVoice() {
-        if (!ttsReady) return;
-        int r = tts.setLanguage(AppStore.accent(this) == 1 ? Locale.UK : Locale.US);
-        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED)
-            tts.setLanguage(Locale.US);
+        Speaker.get(this).setAccent(AppStore.accent(this));
     }
 
     private void say(String text) {
-        if (ttsReady && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "wordfun");
+        Speaker.get(this).say(text);
     }
 
     private LinearLayout buildNav() {
@@ -574,6 +566,24 @@ public class MainActivity extends Activity {
         ar.addView(uk, Ui.lp(0, Ui.dp(this, 46), 1));
         content.addView(ar);
 
+        TextView voiceState = Ui.text(this, "语音状态：" + Speaker.get(this).status(), 12, MUTED);
+        voiceState.setGravity(Gravity.LEFT);
+        content.addView(voiceState);
+
+        Button testVoice = Ui.button(this, "🔊 试听一句", WHITE, INK, 13);
+        testVoice.setOnClickListener(v -> {
+            say("hello, welcome to word fun");
+            voiceState.setText("语音状态：" + Speaker.get(this).status());
+            voiceState.setTextColor(INK);
+        });
+        content.addView(testVoice);
+
+        if (!Speaker.get(this).isReady()) {
+            Button fixVoice = Ui.button(this, "去安装英语语音包", 0xFFFFF0F0, 0xFF9A4A4A, 13);
+            fixVoice.setOnClickListener(v -> Speaker.get(this).openTtsSettings());
+            content.addView(fixVoice);
+        }
+
         content.addView(section("📥 词库管理", null));
         Button imp = Ui.button(this, "拍照 / 相册 / 教材 / 粘贴 导入单词", 0xFFE4F9F7, INK, 14);
         imp.setOnClickListener(v -> startActivity(new Intent(this, ImportActivity.class)));
@@ -631,7 +641,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         stopSkit();
-        if (tts != null) { tts.stop(); tts.shutdown(); }
+        Speaker.get(this).shutdown();
         super.onDestroy();
     }
 }
