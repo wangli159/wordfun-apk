@@ -1,10 +1,10 @@
-# 玩转单词 · 原生 Android 版（v6.2）
+# 玩转单词 · 原生 Android 版（v6.3）
 
 中小学生背单词 App。**纯原生 Android（Java + 系统控件），没有 WebView，不联网，装完就能用。**
 
 ---
 
-## 一、v6.2 修复：单词打地鼠的「地鼠」和动画
+## 一、v6.2 修复：单词打地鼠的「地鼠」和动画（v6.3 又修掉中间地鼠字母镜像）
 
 旧版地鼠是用 emoji 字符拼的，很多机型上 emoji 显示不出来，就只剩一个写着单词的方框，
 看起来「只有单词，没有地鼠」。v6.2 把地鼠改成 **Canvas 手绘**（`MoleView.java`），
@@ -173,7 +173,7 @@ compileSdk 34          // AGP 8.5.2 不支持 35
 minSdk 24              // Android 7.0+
 targetSdk 34
 versionCode 9
-versionName "6.2"
+versionName "6.3"
 abiFilters 'arm64-v8a', 'armeabi-v7a'   // 砍掉模拟器用的 x86 原生库，省 21 MB
 ```
 

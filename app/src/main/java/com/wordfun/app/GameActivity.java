@@ -798,7 +798,6 @@ public class GameActivity extends Activity {
                 // 地鼠全部用 Canvas 自绘：土堆 + 洞口 + 冒出来的地鼠（不依赖 emoji 字体）
                 MoleView mole = new MoleView(this);
                 mole.setLabel(whackChoices.get(j).word);
-                mole.setFlip(j % 2 == 1);
                 cell.addView(mole, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 

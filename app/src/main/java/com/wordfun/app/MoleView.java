@@ -43,7 +43,6 @@ public class MoleView extends View {
     private int state = NORMAL;
     private boolean blink = false;
     private boolean showing = false;
-    private boolean flip = false;  // 左右镜像，让三只地鼠不一样
 
     private ValueAnimator riseAnim, hammerAnim, badAnim;
     private final Runnable loop = new Runnable() {
@@ -65,8 +64,6 @@ public class MoleView extends View {
     }
 
     public void setLabel(String s) { label = s == null ? "" : s.trim(); invalidate(); }
-
-    public void setFlip(boolean f) { flip = f; }
 
     public boolean isUp() { return rise > 0.05f; }
 
@@ -211,10 +208,6 @@ public class MoleView extends View {
 
             canvas.save();
             canvas.clipRect(0f, 0f, w, holeCy + holeRy * 0.45f);
-            if (flip) {
-                canvas.translate(w, 0f);
-                canvas.scale(-1f, 1f);
-            }
             // 待机时轻轻摇摆
             float tilt = (float) Math.sin(phase) * 2.6f;
             canvas.rotate(tilt, cx, top + bh * 0.60f);
