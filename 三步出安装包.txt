@@ -1,0 +1,80 @@
+========================================
+ 玩转单词 v4.1 —— 双击一次，拿到安装包
+========================================
+
+先说清楚：你手里这个是【工程源码】，不是安装包。
+安装包（APK）必须用一台装了 Android Studio 的电脑点一下才能生成。
+全程免费，不需要注册账号、不需要登录、不需要联网验证身份。
+
+我在这个环境里没法替你编译（系统禁止执行任何外部程序），
+所以我把能自动化的部分全部写成了脚本——你只需要双击。
+
+----------------------------------------
+最省事的做法：双击
+----------------------------------------
+WINDOWS 电脑：双击   build-apk-windows.bat
+MAC 电脑：    双击   build-apk-mac.command
+
+（Mac 如果提示"无法打开，因为来自身份不明的开发者"：
+  右键点它 → 选"打开" → 再点"打开"即可；或者先在终端执行
+  chmod +x build-apk-mac.command  再双击）
+
+脚本会自动做这些事：
+  1. 找到你电脑上 Android Studio 自带的 JDK
+  2. 找到 Android SDK
+  3. 自动编译，并把生成的安装包复制到【桌面】，文件名 WordFun.apk
+  4. 自动打开安装包所在文件夹
+
+第一次跑要 5~15 分钟（在下载 Gradle 编译工具），之后几十秒就出包。
+跑完窗口里会打印 [OK] 和安装包完整路径。
+
+----------------------------------------
+备用做法：手动点菜单
+----------------------------------------
+如果你更想看着界面操作：
+
+1. 装 Android Studio（只需一次）
+   https://developer.android.com/studio
+   一路 Next 装完。启动若问要不要导入设置 → 选 Do not import settings
+   若提示装 SDK，勾选 "Android SDK Platform 34" → Next 装完
+
+2. 打开工程：启动页点 "Open"（不是 New Project），
+   选中 wordfun-native 文件夹（能看到 settings.gradle 那一层）→ OK
+   等底部显示 "Gradle sync finished"
+
+3. 出包：菜单 Build → Build Bundle(s)/APK(s) → Build APK(s)
+   等 1~3 分钟，右下角点 "locate"
+
+安装包位置：app\build\outputs\apk\debug\app-debug.apk
+
+----------------------------------------
+装到手机 / 平板
+----------------------------------------
+数据线连电脑，把 apk 拷进手机，点开安装（允许"未知来源应用"）。
+没数据线就发到微信"文件传输助手"，在手机上点开安装。
+一个 apk 同时适配手机和平板，平板横屏也不会变形。
+
+----------------------------------------
+卡住了看这里
+----------------------------------------
+1) 卡在 Downloading gradle-8.7-bin.zip 很久 / 直接失败
+   打开 gradle\wrapper\gradle-wrapper.properties
+   把 distributionUrl 那行前面加 # 注释掉，
+   换成文件里已经写好的腾讯镜像那一行，保存后再双击脚本
+
+2) 报 Android SDK Platform 34 not found
+   打开一次 Android Studio，在 SDK Manager 里勾上 Android 14 (API 34) 装好
+
+3) 提示 Android Gradle Plugin update recommended
+   点 "Don't remind me for this project"，忽略即可
+
+4) 中文注释乱码
+   File → Settings → Editor → File Encodings，全部选 UTF-8
+
+5) 内存不足 / Java heap space
+   打开 gradle.properties，把 -Xmx2048m 改成 -Xmx4096m
+
+6) 脚本一闪就没了
+   说明它没找到 Android Studio 的 JDK。先把 Android Studio 装好再双击。
+
+更详细的说明见 README.md
