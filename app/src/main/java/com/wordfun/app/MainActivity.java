@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
             case "primary": return "小学 PEP";
             case "junior": return "初中新目标";
             case "senior": return "高中 2019";
+            case "toefl": return "托福核心词汇";
             default:
                 for (WordRepo.Book b : WordRepo.get(this).books())
                     if (b.id.equals(s)) return b.title;
@@ -174,7 +175,7 @@ public class MainActivity extends Activity {
         TextView h = Ui.text(this, "快乐学，玩着就记住啦！", isTablet() ? 26 : 22, WHITE);
         h.setGravity(Gravity.LEFT); h.setTypeface(null, Typeface.BOLD);
         hero.addView(h);
-        TextView sub = Ui.text(this, "人教版中小学词库 · 11 款小游戏 · 内置离线发音", 12, WHITE);
+        TextView sub = Ui.text(this, "教材 + 托福 1 万词 · 11 款小游戏 · 内置离线发音", 12, WHITE);
         sub.setGravity(Gravity.LEFT);
         hero.addView(sub);
         Button start = Ui.button(this, "开始背单词 →", WHITE, CORAL, 14);
@@ -183,6 +184,23 @@ public class MainActivity extends Activity {
         hero.addView(Ui.text(this, "🐻 🍎 🐸 ✨", 32, WHITE));
         page.addView(hero);
         screen(page, 0);
+
+        LinearLayout find = card(0xFFFFF6E0);
+        LinearLayout fr = Ui.row(this);
+        fr.addView(Ui.text(this, "🔍", 30, INK), Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44), 0));
+        LinearLayout fm = Ui.col(this);
+        TextView ft = Ui.text(this, "单词查询 · 不会就读一下", 15, INK);
+        ft.setGravity(Gravity.LEFT);
+        ft.setTypeface(null, Typeface.BOLD);
+        TextView fs = Ui.text(this, "读音 · 音标 · 意思 · 例句 · 拆词，输入就能查", 11, MUTED);
+        fs.setGravity(Gravity.LEFT);
+        fm.addView(ft); fm.addView(fs);
+        fr.addView(fm, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        fr.addView(Ui.text(this, "›", 20, MUTED), Ui.lp(Ui.dp(this, 20),
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+        find.addView(fr);
+        find.setOnClickListener(v -> startActivity(new Intent(this, QueryActivity.class)));
+        content.addView(find);
 
         content.addView(section("🎯 针对性训练（我的词汇 + 句子）",
                 v -> startActivity(new Intent(this, TrainActivity.class))));
@@ -384,11 +402,11 @@ public class MainActivity extends Activity {
         LinearLayout page = Ui.col(this);
         page.addView(Ui.text(this, "📚 教材词库", 19, INK));
         page.addView(Ui.text(this, "共 " + WordRepo.get(this).allTextbook().size()
-                + " 个人教版词条 · " + WordRepo.get(this).books().size() + " 册", 12, MUTED));
+                + " 个词条 · " + WordRepo.get(this).books().size() + " 册（含托福词汇）", 12, MUTED));
         screen(page, 1);
 
-        String[] stages = {"全部学段", "小学 PEP", "初中 新目标", "高中 2019"};
-        final String[] ids = {"all", "primary", "junior", "senior"};
+        String[] stages = {"全部学段", "小学 PEP", "初中 新目标", "高中 2019", "托福 TOEFL"};
+        final String[] ids = {"all", "primary", "junior", "senior", "toefl"};
         int span = columns() == 4 ? 4 : 2;
         for (int i = 0; i < stages.length; i += span) {
             LinearLayout r = Ui.row(this);
@@ -506,6 +524,11 @@ public class MainActivity extends Activity {
         info.setOnClickListener(v -> pickSource());
         content.addView(info);
 
+        LinearLayout q = card(0xFFFFF6E0);
+        q.addView(Ui.text(this, "🔍 有词不会？点这里查读音和意思", 14, INK));
+        q.setOnClickListener(v -> startActivity(new Intent(this, QueryActivity.class)));
+        content.addView(q);
+
         content.addView(section("👇 点一个直接开始", null));
         content.addView(gameGrid());
     }
@@ -514,8 +537,9 @@ public class MainActivity extends Activity {
     private void pickSource() {
         String cur = AppStore.trainSource(this);
         String[] names = {"我的导入词", "趣味内置词", "全部教材词", "小学 人教精通版",
-                "小学 PEP", "初中新目标", "高中 2019"};
-        final String[] ids = {"custom", "builtin", "all", "jingtong", "primary", "junior", "senior"};
+                "小学 PEP", "初中新目标", "高中 2019", "托福词汇"};
+        final String[] ids = {"custom", "builtin", "all", "jingtong", "primary", "junior", "senior",
+                "toefl"};
         int checked = 0;
         for (int i = 0; i < ids.length; i++) if (ids[i].equals(cur)) checked = i;
         new AlertDialog.Builder(this)
@@ -536,12 +560,12 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
-    /* ---------------- 小剧场 ---------------- */
+    /* ---------------- 小剧场（动画角色 + 真人发音） ---------------- */
     private void showSkit(GameWord w) {
         stopSkit();
         AppStore.markLearned(this, w.word);
         if (w.skit == null) w.skit = autoSkit(w);
-        String[] sc = w.skit[scene = 0];
+        scene = 0;
 
         LinearLayout page = Ui.col(this);
         LinearLayout head = Ui.row(this);
@@ -552,56 +576,199 @@ public class MainActivity extends Activity {
         page.addView(head);
         screen(page, 3);
 
-        LinearLayout video = card(0xFF241B3A);
-        TextView deco = Ui.text(this, "🎬 玩转单词剧场", 10, 0xFFB9AACF);
-        deco.setGravity(Gravity.LEFT);
-        video.addView(deco);
-        final TextView emo = Ui.text(this, w.emoji == null ? "📚" : firstEmoji(w.emoji), 72, WHITE);
-        video.addView(emo);
-        final TextView line = Ui.text(this, sc[1], 15, WHITE);
-        line.setMinHeight(Ui.dp(this, 50));
-        video.addView(line);
-        video.addView(Ui.text(this, w.word, 12, WHITE));
-        showScene(emo, line, w);
+        // 舞台
+        LinearLayout stage = card(0xFF241B3A);
+        stage.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 10));
+        LinearLayout stageTop = Ui.row(this);
+        TextView brand = Ui.text(this, "🎬 玩转单词小剧场", 11, 0xFFB9AACF);
+        brand.setGravity(Gravity.LEFT);
+        stageTop.addView(brand, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final TextView ep = Ui.text(this, "第 1/" + w.skit.length + " 幕", 11, 0xFFB9AACF);
+        stageTop.addView(ep, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+        stage.addView(stageTop);
+
+        final FrameLayout box = new FrameLayout(this);
+        stage.addView(box, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 168)));
+
+        // 背景装饰：撒花、星星
+        final TextView deco = Ui.text(this, "✨", 26, 0xFFB9AACF);
+        FrameLayout.LayoutParams dp1 = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dp1.gravity = Gravity.TOP | Gravity.END;
+        dp1.topMargin = Ui.dp(this, 8);
+        dp1.rightMargin = Ui.dp(this, 12);
+        box.addView(deco, dp1);
+
+        final TextView actor = Ui.text(this, w.emoji == null ? "📚" : firstEmoji(w.emoji), 88, WHITE);
+        FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 150));
+        ap.gravity = Gravity.CENTER;
+        box.addView(actor, ap);
+
+        // 台词（字幕条）
+        final TextView line = Ui.text(this, "", 19, WHITE);
+        line.setMinHeight(Ui.dp(this, 66));
+        line.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        Ui.round(line, 0x33FFFFFF, 14);
+        stage.addView(line);
+
+        final TextView sfx = Ui.text(this, "", 11, 0xFFB9AACF);
+        stage.addView(sfx);
+
+        // 进度点
+        final LinearLayout dots = Ui.row(this);
+        dots.setGravity(Gravity.CENTER);
+        stage.addView(dots);
+        final TextView[] dotViews = new TextView[w.skit.length];
+        for (int i = 0; i < w.skit.length; i++) {
+            dotViews[i] = Ui.text(this, "●", 12, 0xFF6B5C87);
+            LinearLayout.LayoutParams dpp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dpp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), Ui.dp(this, 4));
+            dots.addView(dotViews[i], dpp);
+        }
+
+        final Button play = small("⏸");
+        final Runnable refreshDots = () -> {
+            for (int i = 0; i < dotViews.length; i++)
+                dotViews[i].setTextColor(i <= scene ? 0xFFFFD166 : 0xFF6B5C87);
+        };
 
         LinearLayout ctrl = Ui.row(this);
         ctrl.setGravity(Gravity.CENTER);
-        Button prev = small("⏮"), play = small("▶"), next = small("⏭"),
-                repeat = small("🔁"), speak = small("🔊");
-        prev.setOnClickListener(v -> shiftSkit(w, -1));
-        next.setOnClickListener(v -> shiftSkit(w, 1));
-        repeat.setOnClickListener(v -> { scene = 0; stopSkit(); showScene(emo, line, w); say(w.word); });
+        Button prev = small("⏮"), next = small("⏭"), replay = small("🔁"), speak = small("🔊");
+        Button readAloud = Ui.button(this, "🐢 跟读三遍", 0xFF3A2F55, WHITE, 14);
+        readAloud.setLayoutParams(new LinearLayout.LayoutParams(
+                Ui.dp(this, 118), Ui.dp(this, 44)));
+        prev.setOnClickListener(v -> {
+            stopSkit();
+            scene = (scene - 1 + w.skit.length) % w.skit.length;
+            playScene(actor, line, sfx, ep, deco, w);
+            refreshDots.run();
+            play.setText("▶");
+        });
+        next.setOnClickListener(v -> {
+            stopSkit();
+            scene = (scene + 1) % w.skit.length;
+            playScene(actor, line, sfx, ep, deco, w);
+            refreshDots.run();
+            play.setText("▶");
+        });
+        replay.setOnClickListener(v -> {
+            stopSkit();
+            scene = 0;
+            playScene(actor, line, sfx, ep, deco, w);
+            refreshDots.run();
+            play.setText("⏸");
+            startSkit(actor, line, sfx, ep, deco, w, play, refreshDots);
+        });
         speak.setOnClickListener(v -> say(w.word));
+        readAloud.setOnClickListener(v -> {
+            say(w.word);
+            handler.postDelayed(() -> say(w.word), 1000);
+            handler.postDelayed(() -> say(w.word), 2000);
+        });
         play.setOnClickListener(v -> {
             if (playing) { stopSkit(); play.setText("▶"); }
-            else { play.setText("⏸"); startSkit(emo, line, w, play); }
+            else {
+                play.setText("⏸");
+                startSkit(actor, line, sfx, ep, deco, w, play, refreshDots);
+            }
         });
-        ctrl.addView(prev); ctrl.addView(play); ctrl.addView(next); ctrl.addView(repeat); ctrl.addView(speak);
-        video.addView(ctrl);
-        content.addView(video);
+        ctrl.addView(prev); ctrl.addView(play); ctrl.addView(next);
+        ctrl.addView(replay); ctrl.addView(speak); ctrl.addView(readAloud);
+        stage.addView(ctrl);
+        content.addView(stage);
 
+        // 单词信息
         LinearLayout info = card(WHITE);
         LinearLayout top = Ui.row(this);
         top.addView(Ui.text(this, w.emoji == null ? "📚" : w.emoji, 38, INK),
                 Ui.lp(Ui.dp(this, 46), Ui.dp(this, 46), 0));
         LinearLayout mid = Ui.col(this);
-        TextView n = Ui.text(this, w.word, 22, INK);
-        n.setGravity(Gravity.LEFT); n.setTypeface(null, Typeface.BOLD);
-        TextView ph = Ui.text(this, w.phonetic == null ? "" : w.phonetic, 13, MUTED);
+        TextView n = Ui.text(this, w.word, 24, INK);
+        n.setGravity(Gravity.LEFT);
+        n.setTypeface(null, Typeface.BOLD);
+        TextView ph = Ui.text(this, w.phonetic == null || w.phonetic.isEmpty() ? "" : w.phonetic,
+                14, MUTED);
         ph.setGravity(Gravity.LEFT);
-        mid.addView(n); mid.addView(ph);
+        mid.addView(n);
+        mid.addView(ph);
         top.addView(mid, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button sp = Ui.button(this, "🔊", 0xFFE4F9F7, INK, 16);
-        sp.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+        Button sp = Ui.button(this, "🔊", 0xFFE4F9F7, INK, 18);
+        sp.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
         sp.setOnClickListener(v -> say(w.word));
         top.addView(sp);
         info.addView(top);
         info.addView(infoRow("意思", w.meaning));
         info.addView(infoRow("单元", w.unit == null ? (w.bookTitle == null ? "-" : w.bookTitle) : w.unit));
+
+        // 能拆就顺便教一下拆词
+        List<WordBreak.Part> parts = WordBreak.parts(w.word);
+        if (parts.size() >= 2) {
+            TextView f = Ui.text(this, "✂️ " + WordBreak.formula(w.word), 14, 0xFF22A18C);
+            f.setGravity(Gravity.LEFT);
+            f.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            info.addView(f);
+        }
+
+        Button more = Ui.button(this, "🎲 换一个词接着看", 0xFFF0E9FF, INK, 14);
+        more.setOnClickListener(v -> {
+            List<GameWord> tb = WordRepo.get(this).allTextbook();
+            GameWord pick = tb.isEmpty() ? WordRepo.get(this).builtin().get(0)
+                    : tb.get(new java.util.Random().nextInt(tb.size()));
+            showSkit(pick);
+        });
+        info.addView(more);
         Button go = Ui.button(this, "用这个单词玩游戏 →", CORAL, WHITE, 14);
         go.setOnClickListener(v -> showGames());
         info.addView(go);
         content.addView(info);
+
+        // 进来就自动播，像刷短视频一样
+        playScene(actor, line, sfx, ep, deco, w);
+        refreshDots.run();
+        play.setText("⏸");
+        startSkit(actor, line, sfx, ep, deco, w, play, refreshDots);
+    }
+
+    /**
+     * 播一幕：角色从侧边弹进来（带旋转回弹），字幕淡入，装饰飞一下。
+     * 这是「视频感」的核心，纯原生 View 动画实现，不依赖任何素材。
+     */
+    private void playScene(TextView actor, TextView line, TextView sfx, TextView ep,
+                           TextView deco, GameWord w) {
+        String[] sc = w.skit[scene];
+        actor.setText(firstEmoji(sc[0]));
+        actor.setAlpha(0f);
+        actor.setScaleX(0.55f);
+        actor.setScaleY(0.55f);
+        actor.setTranslationX(scene % 2 == 0 ? -Ui.dp(this, 90) : Ui.dp(this, 90));
+        actor.setRotation(scene % 2 == 0 ? -18f : 18f);
+        actor.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).rotation(0f)
+                .setDuration(380)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(2.4f))
+                .start();
+
+        line.setAlpha(0f);
+        line.setTranslationY(Ui.dp(this, 14));
+        line.setText(sc[1]);
+        line.animate().alpha(1f).translationY(0f).setDuration(280).start();
+
+        deco.setAlpha(0f);
+        deco.setTranslationY(Ui.dp(this, 26));
+        deco.animate().alpha(1f).translationY(-Ui.dp(this, 10)).setDuration(600).start();
+
+        ep.setText("第 " + (scene + 1) + "/" + w.skit.length + " 幕");
+        sfx.setText(sceneSfx(scene));
+        say(w.word);
+    }
+
+    private String sceneSfx(int i) {
+        String[] s = {"🔊 真人发音 · 第 1 遍", "🔊 真人发音 · 再听一遍", "🎉 记住了！跟读一遍试试"};
+        return s[Math.min(i, s.length - 1)];
     }
 
     private String[][] autoSkit(GameWord w) {
@@ -625,9 +792,12 @@ public class MainActivity extends Activity {
 
     private Button small(String s) {
         Button b = new Button(this);
-        b.setText(s); b.setTextSize(16);
+        b.setText(s);
+        b.setTextSize(16);
         b.setBackgroundColor(Color.TRANSPARENT);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
+        b.setTextColor(WHITE);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                Ui.dp(this, 44), Ui.dp(this, 44));
         p.rightMargin = Ui.dp(this, 3);
         b.setLayoutParams(p);
         return b;
@@ -636,7 +806,8 @@ public class MainActivity extends Activity {
     private LinearLayout infoRow(String label, String value) {
         LinearLayout r = Ui.row(this);
         r.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
-        r.addView(Ui.text(this, label, 12, MUTED), Ui.lp(Ui.dp(this, 36), ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+        r.addView(Ui.text(this, label, 12, MUTED),
+                Ui.lp(Ui.dp(this, 36), ViewGroup.LayoutParams.WRAP_CONTENT, 0));
         TextView v = Ui.text(this, value == null ? "-" : value, 13, label.equals("意思") ? CORAL : INK);
         v.setGravity(Gravity.LEFT);
         r.addView(v, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -648,28 +819,25 @@ public class MainActivity extends Activity {
         return new String(Character.toChars(s.codePointAt(0)));
     }
 
-    private void showScene(TextView emo, TextView line, GameWord w) {
-        String[] sc = w.skit[scene];
-        emo.setText(firstEmoji(sc[0]));
-        emo.animate().scaleX(0.4f).scaleY(0.4f).setDuration(80).withEndAction(() ->
-                emo.animate().scaleX(1f).scaleY(1f).setDuration(220).start()).start();
-        line.setText(sc[1]);
-    }
-
-    private void startSkit(TextView emo, TextView line, GameWord w, Button play) {
-        stopSkit();          // 先停掉旧计时器，playing 会被它置为 false
-        playing = true;      // 再标记为播放中，顺序不能反
-        showScene(emo, line, w); say(w.word);
+    private void startSkit(final TextView actor, final TextView line, final TextView sfx,
+                           final TextView ep, final TextView deco, final GameWord w,
+                           final Button play, final Runnable refreshDots) {
+        stopSkit();
+        playing = true;
         skitTick = new Runnable() {
             @Override public void run() {
                 if (scene < w.skit.length - 1) {
-                    scene++; showScene(emo, line, w);
-                    if (scene == w.skit.length - 1) say(w.word);
-                    handler.postDelayed(this, 2600);
-                } else { playing = false; play.setText("▶"); }
+                    scene++;
+                    playScene(actor, line, sfx, ep, deco, w);
+                    refreshDots.run();
+                    handler.postDelayed(this, 3000);
+                } else {
+                    playing = false;
+                    play.setText("▶");
+                }
             }
         };
-        handler.postDelayed(skitTick, 2600);
+        handler.postDelayed(skitTick, 3000);
     }
 
     private void stopSkit() {
@@ -696,6 +864,12 @@ public class MainActivity extends Activity {
                 Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
         p.addView(r);
         page.addView(p);
+
+        LinearLayout q = card(0xFFE4F9F7);
+        q.addView(Ui.text(this, "🔍 单词查询", 15, INK));
+        q.addView(Ui.text(this, "输入单词 → 读音、音标、意思、例句、拆词", 11, MUTED));
+        q.setOnClickListener(v -> startActivity(new Intent(this, QueryActivity.class)));
+        page.addView(q);
         screen(page, 4);
 
         content.addView(section("🔊 发音口音", null));

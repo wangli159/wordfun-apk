@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -70,12 +72,12 @@ public class GameActivity extends Activity {
         head.addView(back, Ui.lp(Ui.dp(this, 40), Ui.dp(this, 40), 0));
         String name = "小游戏";
         for (WordData.GameDef g : WordData.GAMES) if (g.id.equals(gameId)) name = g.name;
-        TextView title = Ui.text(this, name, 19, INK);
+        TextView title = Ui.text(this, name, 21, INK);
         title.setTypeface(null, Typeface.BOLD);
         head.addView(title, Ui.lp(0, Ui.dp(this, 40), 1));
         root.addView(head);
 
-        status = Ui.text(this, "", 12, MUTED);
+        status = Ui.text(this, "", 14, MUTED);
         status.setGravity(Gravity.LEFT);
         root.addView(status);
 
@@ -226,6 +228,7 @@ public class GameActivity extends Activity {
     }
 
     private void finishGame(int c, int t) {
+        if (t > 0 && c >= t) Fx.get(this).win();
         int stars = Math.max(1, Math.min(5, c + (c >= t ? 1 : 0)));
         AppStore.addStars(this, stars);
         AppStore.addCorrect(this, c);
@@ -299,10 +302,10 @@ public class GameActivity extends Activity {
                 final int i = r * cols + c;
                 Button b = new Button(this);
                 b.setText(flipMatched[i] || flipOpen[i] ? flipText[i] : "❓");
-                b.setTextSize(13);
+                b.setTextSize(16);
                 b.setAllCaps(false);
                 Ui.round(b, flipMatched[i] ? GREEN : (flipOpen[i] ? PURPLE : 0xFFF1EBF8), 12);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 74), 1);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 88), 1);
                 p.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
                 b.setLayoutParams(p);
                 final Button bb = b;
@@ -327,6 +330,7 @@ public class GameActivity extends Activity {
                 && !flipKey[a].equals(flipKey[i]);
         if (ok) {
             flipMatched[a] = true; flipMatched[i] = true; matches++;
+            Fx.get(this).ok();
             String spoken = flipText[a].matches("[A-Za-z' -]+") ? flipText[a] : flipText[i];
             say(spoken);
             setStatus("配对成功！已找到 " + matches + "/4 对");
@@ -334,6 +338,7 @@ public class GameActivity extends Activity {
             if (matches == 4) later(() -> finishGame(4, 4), 600);
         } else {
             flipLock = true;
+            Fx.get(this).no();
             setStatus("不是一对，再看看～");
             later(() -> {
                 flipOpen[a] = false; flipOpen[i] = false; flipLock = false;
@@ -359,21 +364,21 @@ public class GameActivity extends Activity {
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        c.addView(Ui.text(this, "🎧", 42, INK));
-        Button sp = Ui.button(this, "🔊 再听一遍", CORAL, WHITE, 16);
+        c.addView(Ui.text(this, "🎧", 54, INK));
+        Button sp = Ui.button(this, "🔊 再听一遍", CORAL, WHITE, 19);
         sp.setOnClickListener(v -> say(listenWord.word));
         c.addView(sp);
         String hint = listenWord.meaning == null || listenWord.meaning.isEmpty()
                 ? "听发音，选出正确的单词" : "“" + listenWord.meaning + "” 是哪个单词？";
-        c.addView(Ui.text(this, hint, 17, INK));
+        c.addView(Ui.text(this, hint, 22, INK));
 
         int cols = tablet() ? 4 : 2;
         for (int i = 0; i < listenOptions.size(); i += cols) {
             LinearLayout row = Ui.row(this);
             for (int j = i; j < Math.min(i + cols, listenOptions.size()); j++) {
                 final GameWord w = listenOptions.get(j);
-                Button b = Ui.button(this, w.word, 0xFFF3EFF8, INK, 14);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1);
+                Button b = Ui.button(this, w.word, 0xFFF3EFF8, INK, 20);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 60), 1);
                 p.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
                 b.setLayoutParams(p);
                 b.setOnClickListener(v -> answerListen(b, w));
@@ -389,6 +394,7 @@ public class GameActivity extends Activity {
         if (answered) return;
         answered = true;
         boolean ok = w.word.equals(listenWord.word);
+        if (ok) Fx.get(this).ok(); else Fx.get(this).no();
         Ui.round(b, ok ? GREEN : CORAL, 14);
         b.setTextColor(WHITE);
         if (ok) correct++;
@@ -417,9 +423,9 @@ public class GameActivity extends Activity {
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        c.addView(Ui.text(this, w.emoji == null ? "📚" : w.emoji, 46, INK));
-        c.addView(Ui.text(this, "“" + (w.meaning == null ? w.word : w.meaning) + "” 的英文怎么拼？", 14, MUTED));
-        final TextView slots = Ui.text(this, "", 23, INK);
+        c.addView(Ui.text(this, w.emoji == null ? "📚" : w.emoji, 54, INK));
+        c.addView(Ui.text(this, "“" + (w.meaning == null ? w.word : w.meaning) + "” 的英文怎么拼？", 18, MUTED));
+        final TextView slots = Ui.text(this, "", 30, INK);
         slots.setTypeface(null, Typeface.BOLD);
         c.addView(slots);
         int cols = tablet() ? 10 : 7;
@@ -431,9 +437,9 @@ public class GameActivity extends Activity {
                 final int idx = j;
                 Button b = new Button(this);
                 b.setText(String.valueOf(spellLetters.get(j)));
-                b.setTextSize(17); b.setAllCaps(false);
+                b.setTextSize(22); b.setAllCaps(false);
                 Ui.round(b, 0xFFF1EBF8, 12);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 44));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 52));
                 p.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
                 b.setLayoutParams(p);
                 b.setOnClickListener(v -> {
@@ -446,7 +452,7 @@ public class GameActivity extends Activity {
             }
             c.addView(row);
         }
-        Button undo = Ui.button(this, "撤销一个", 0xFFF3EFF8, INK, 13);
+        Button undo = Ui.button(this, "撤销一个", 0xFFF3EFF8, INK, 16);
         undo.setOnClickListener(v -> {
             if (answered || spellFilled.length() == 0) return;
             spellFilled.deleteCharAt(spellFilled.length() - 1);
@@ -454,13 +460,13 @@ public class GameActivity extends Activity {
             refreshSlots(slots);
         });
         c.addView(undo);
-        Button check = Ui.button(this, "检查一下 ✅", CORAL, WHITE, 14);
+        Button check = Ui.button(this, "检查一下 ✅", CORAL, WHITE, 18);
         check.setOnClickListener(v -> {
             if (answered) return;
             if (spellFilled.length() < spellAnswer.length()) { setStatus("还有空格没填满哦～"); return; }
             answered = true;
             boolean ok = spellFilled.toString().equals(spellAnswer);
-            if (ok) correct++;
+            if (ok) { correct++; Fx.get(this).ok(); } else Fx.get(this).no();
             setStatus(ok ? "✅ 拼对啦！" + spellAnswer : "❌ 正确拼写：" + spellAnswer);
             say(spellAnswer);
             later(() -> { round++; nextSpell(); }, 1400);
@@ -580,20 +586,20 @@ public class GameActivity extends Activity {
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        c.addView(Ui.text(this, "🔍", 40, INK));
-        TextView q = Ui.text(this, gq.q, 17, INK);
+        c.addView(Ui.text(this, "🔍", 52, INK));
+        TextView q = Ui.text(this, gq.q, 22, INK);
         q.setTypeface(null, Typeface.BOLD);
         q.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12));
         c.addView(q);
         final List<Button> bs = new ArrayList<>();
         for (int i = 0; i < gq.options.length; i++) {
             final int idx = i;
-            Button b = Ui.button(this, gq.options[i], 0xFFF3EFF8, INK, 15);
+            Button b = Ui.button(this, gq.options[i], 0xFFF3EFF8, INK, 20);
             b.setOnClickListener(v -> answerGrammar(idx, bs));
             bs.add(b); c.addView(b);
         }
         // 答完后在这里显示完整句子，边看边听
-        grammarFullLine = Ui.text(this, "", 15, INK);
+        grammarFullLine = Ui.text(this, "", 17, INK);
         grammarFullLine.setPadding(Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 6));
         c.addView(grammarFullLine);
         area.removeAllViews(); area.addView(c);
@@ -608,7 +614,7 @@ public class GameActivity extends Activity {
         if (answered) return;
         answered = true;
         boolean ok = i == gq.answer;
-        if (ok) correct++;
+        if (ok) { correct++; Fx.get(this).ok(); } else Fx.get(this).no();
         Ui.round(bs.get(i), ok ? GREEN : CORAL, 14);
         bs.get(i).setTextColor(WHITE);
         if (!ok) { Ui.round(bs.get(gq.answer), GREEN, 14); bs.get(gq.answer).setTextColor(WHITE); }
@@ -616,12 +622,13 @@ public class GameActivity extends Activity {
         String full = fullSentence(gq);
         setStatus((ok ? "✅ 答对啦！" : "❌ 正确答案：" + gq.options[gq.answer]) + "  " + gq.tip);
         if (grammarFullLine != null) {
-            grammarFullLine.setText("🔈 完整句子：" + full);
+            grammarFullLine.setText("🔈 点一下重听整句：" + full);
+            grammarFullLine.setOnClickListener(x -> say(full));
             grammarFullLine.setTextColor(ok ? GREEN : INK);
         }
         // 公布答案时把整句从头读一遍，加深一遍记忆
-        sayLater(full, 450);
-        later(() -> { round++; nextGrammar(); }, 3900);
+        sayLater(full, 700);
+        later(() -> { round++; nextGrammar(); }, 5600);
     }
 
     /* ---------------- 6. 英译汉挑战 ---------------- */
@@ -641,13 +648,13 @@ public class GameActivity extends Activity {
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        c.addView(Ui.text(this, "🌏 看英文，选中文意思", 13, MUTED));
-        TextView en = Ui.text(this, e2cWord.word, 28, INK);
+        c.addView(Ui.text(this, "🌏 看英文，选中文意思", 15, MUTED));
+        TextView en = Ui.text(this, e2cWord.word, 34, INK);
         en.setTypeface(null, Typeface.BOLD);
         c.addView(en);
         if (e2cWord.phonetic != null && !e2cWord.phonetic.isEmpty())
-            c.addView(Ui.text(this, e2cWord.phonetic, 12, MUTED));
-        Button sp = Ui.button(this, "🔊 听发音", CORAL, WHITE, 13);
+            c.addView(Ui.text(this, e2cWord.phonetic, 15, MUTED));
+        Button sp = Ui.button(this, "🔊 听发音", CORAL, WHITE, 17);
         sp.setOnClickListener(v -> say(e2cWord.word));
         c.addView(sp);
 
@@ -658,8 +665,8 @@ public class GameActivity extends Activity {
             LinearLayout row = Ui.row(this);
             for (int j = i; j < Math.min(i + cols, e2cOptions.size()); j++) {
                 final GameWord w = e2cOptions.get(j);
-                Button b = Ui.button(this, w.meaning, 0xFFF3EFF8, INK, 15);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1);
+                Button b = Ui.button(this, w.meaning, 0xFFF3EFF8, INK, 20);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 62), 1);
                 p.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
                 b.setLayoutParams(p);
                 b.setOnClickListener(v -> answerTranslate(b, w, e2cWord, true, true, btns, opts));
@@ -689,8 +696,8 @@ public class GameActivity extends Activity {
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        c.addView(Ui.text(this, "🈶 看中文，选英文单词", 13, MUTED));
-        TextView zh = Ui.text(this, c2eWord.meaning, 24, INK);
+        c.addView(Ui.text(this, "🈶 看中文，选英文单词", 15, MUTED));
+        TextView zh = Ui.text(this, c2eWord.meaning, 30, INK);
         zh.setTypeface(null, Typeface.BOLD);
         c.addView(zh);
 
@@ -701,8 +708,8 @@ public class GameActivity extends Activity {
             LinearLayout row = Ui.row(this);
             for (int j = i; j < Math.min(i + cols, c2eOptions.size()); j++) {
                 final GameWord w = c2eOptions.get(j);
-                Button b = Ui.button(this, w.word, 0xFFF3EFF8, INK, 16);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1);
+                Button b = Ui.button(this, w.word, 0xFFF3EFF8, INK, 20);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 62), 1);
                 p.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
                 b.setLayoutParams(p);
                 b.setOnClickListener(v -> answerTranslate(b, w, c2eWord, false, false, btns, opts));
@@ -721,6 +728,7 @@ public class GameActivity extends Activity {
         if (answered) return;
         answered = true;
         boolean ok = target.word.equalsIgnoreCase(chosen.word);
+        if (ok) Fx.get(this).ok(); else Fx.get(this).no();
         Ui.round(b, ok ? GREEN : CORAL, 14);
         b.setTextColor(WHITE);
         if (ok) correct++;
@@ -733,20 +741,26 @@ public class GameActivity extends Activity {
                 }
             }
         }
-        if (speakOnAnswer) say(target.word);
+        // 选对、选错都要把正确单词读一遍；选错还多读一遍，听清为止
+        say(target.word);
+        if (!ok) sayLater(target.word, 900);
         setStatus(ok ? "✅ 答对啦！" + target.word + " = " + target.meaning
                 : "❌ 正确答案：" + target.word + " = " + target.meaning);
         later(() -> { round++; if (isE2C) nextE2C(); else nextC2E(); }, 1300);
     }
 
-    /* ---------------- 5. 单词打地鼠 ---------------- */
+    /* ---------------- 5. 单词打地鼠（地鼠冒头动画 + 锤子敲击） ---------------- */
     private GameWord whackTarget;
     private List<GameWord> whackChoices;
     private int lives = 3, up = -1;
     private boolean whackLocked = false;
-    private List<Button> holes = new ArrayList<>();
+    private final List<FrameLayout> whackCells = new ArrayList<>();
+    private final List<TextView> whackMoles = new ArrayList<>();
 
-    private void setupWhack() { correct = 0; round = 1; total = Math.max(6, AppStore.rounds(this)); lives = 3; nextWhack(); }
+    private void setupWhack() {
+        correct = 0; round = 1; total = Math.max(6, AppStore.rounds(this)); lives = 3;
+        nextWhack();
+    }
 
     private void nextWhack() {
         if (round > total || lives <= 0) { finishGame(correct, total); return; }
@@ -756,67 +770,160 @@ public class GameActivity extends Activity {
         whackTarget = three.get(0);
         whackChoices = new ArrayList<>(three);
         Collections.shuffle(whackChoices, RND);
-        setStatus("第 " + round + "/" + total + " 回合 · 敲中 " + whackTarget.word
+        setStatus("第 " + round + "/" + total + " 回合 · 敲中 “" + whackTarget.word + "”"
                 + repeat(" ❤️", Math.max(0, lives)));
 
         LinearLayout c = qcard();
-        c.addView(Ui.text(this, "地鼠冒头时，快敲中目标单词！", 13, MUTED));
-        int cols = tablet() ? 5 : 3;
-        holes = new ArrayList<>();
+        TextView tgt = Ui.text(this, "🔨 " + whackTarget.word, 30, CORAL);
+        tgt.setTypeface(null, Typeface.BOLD);
+        c.addView(tgt);
+        c.addView(Ui.text(this, whackTarget.meaning == null ? "" : whackTarget.meaning, 17, INK));
+        c.addView(Ui.text(this, "🐹 地鼠从洞里冒出来时，敲中写着目标词的那只！", 13, MUTED));
+
+        int cols = Math.min(3, Math.max(1, whackChoices.size()));
+        whackCells.clear();
+        whackMoles.clear();
         for (int i = 0; i < whackChoices.size(); i += cols) {
             LinearLayout row = Ui.row(this);
             for (int j = i; j < Math.min(i + cols, whackChoices.size()); j++) {
                 final int idx = j;
-                GameWord w = whackChoices.get(j);
-                Button b = new Button(this);
-                b.setText((w.emoji == null ? "🐹" : w.emoji) + "\n" + w.word);
-                b.setTextSize(14); b.setAllCaps(false);
-                Ui.round(b, 0xFFF3E9F8, 12);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 106), 1);
-                p.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
-                b.setLayoutParams(p);
-                b.setOnClickListener(v -> hitWhack(idx));
-                row.addView(b); holes.add(b);
+                FrameLayout cell = new FrameLayout(this);
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.dp(this, 138), 1);
+                cp.setMargins(Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 5), Ui.dp(this, 2));
+                cell.setLayoutParams(cp);
+                cell.setClipChildren(true);
+
+                // 洞口：一个深色椭圆，地鼠从里面钻出来
+                View hole = new View(this);
+                GradientDrawable hg = new GradientDrawable();
+                hg.setShape(GradientDrawable.OVAL);
+                hg.setColor(0xFF3E3355);
+                hole.setBackground(hg);
+                FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(
+                        Ui.dp(this, 84), Ui.dp(this, 26));
+                hp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                hp.bottomMargin = Ui.dp(this, 6);
+                cell.addView(hole, hp);
+
+                // 地鼠本体：一开始缩在洞口下面
+                TextView mole = new TextView(this);
+                mole.setText((whackChoices.get(j).emoji == null ? "🐹" : whackChoices.get(j).emoji)
+                        + "\n" + whackChoices.get(j).word);
+                mole.setTextSize(17);
+                mole.setTextColor(INK);
+                mole.setGravity(Gravity.CENTER);
+                mole.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6));
+                Ui.round(mole, 0xFFFFE3A3, 16);
+                FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 96));
+                mp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                mp.bottomMargin = Ui.dp(this, 8);
+                mole.setLayoutParams(mp);
+                mole.setVisibility(View.INVISIBLE);
+                mole.setTranslationY(Ui.dp(this, 100));
+                cell.addView(mole);
+
+                cell.setOnClickListener(v -> hitWhack(idx));
+                row.addView(cell);
+                whackCells.add(cell);
+                whackMoles.add(mole);
             }
             c.addView(row);
         }
-        area.removeAllViews(); area.addView(c);
+        area.removeAllViews();
+        area.addView(c);
         startWhackTick();
     }
 
-    private void startWhackTick() {
-        if (whackTick != null) handler.removeCallbacks(whackTick);
-        whackTick = new Runnable() {
-            @Override public void run() {
-                for (Button b : holes) Ui.round(b, 0xFFF3E9F8, 12);
-                if (!holes.isEmpty()) {
-                    up = RND.nextInt(holes.size());
-                    Ui.round(holes.get(up), AMBER, 12);
-                }
-                handler.postDelayed(this, 950);
-            }
-        };
-        handler.postDelayed(whackTick, 450);
+    /** 让一只地鼠从洞里冒出来，其余缩回去。 */
+    private void popWhack() {
+        for (TextView m : whackMoles) {
+            if (m.getVisibility() != View.VISIBLE) continue;
+            m.animate().translationY(Ui.dp(this, 100)).setDuration(150)
+                    .withEndAction(() -> m.setVisibility(View.INVISIBLE)).start();
+        }
+        if (whackMoles.isEmpty()) return;
+        int idx;
+        int guard = 0;
+        do { idx = RND.nextInt(whackMoles.size()); } while (idx == up && whackMoles.size() > 1 && ++guard < 8);
+        up = idx;
+        final TextView mole = whackMoles.get(idx);
+        mole.setVisibility(View.VISIBLE);
+        mole.setTranslationY(Ui.dp(this, 100));
+        mole.setScaleX(0.7f);
+        mole.setScaleY(0.7f);
+        mole.setAlpha(1f);
+        mole.animate().translationY(0).scaleX(1f).scaleY(1f)
+                .setDuration(230)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f))
+                .start();
     }
 
-    private void stopWhackTick() { if (whackTick != null) { handler.removeCallbacks(whackTick); whackTick = null; } }
+    private void startWhackTick() {
+        stopWhackTick();
+        whackTick = new Runnable() {
+            @Override public void run() {
+                if (whackLocked) return;
+                popWhack();
+                handler.postDelayed(this, 1050);
+            }
+        };
+        handler.postDelayed(whackTick, 520);
+    }
+
+    private void stopWhackTick() {
+        if (whackTick != null) { handler.removeCallbacks(whackTick); whackTick = null; }
+    }
+
+    /** 锤子砸下去：在被打的地鼠上飞出一个 🔨 并旋转。 */
+    private void swingHammer(int i, boolean hit) {
+        if (i < 0 || i >= whackCells.size()) return;
+        final FrameLayout cell = whackCells.get(i);
+        final TextView hammer = new TextView(this);
+        hammer.setText(hit ? "🔨💥" : "🔨💨");
+        hammer.setTextSize(30);
+        hammer.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        p.gravity = Gravity.CENTER;
+        hammer.setLayoutParams(p);
+        hammer.setRotation(-35f);
+        cell.addView(hammer);
+        hammer.animate().rotation(15f).translationY(-Ui.dp(this, 18)).alpha(0f)
+                .setDuration(420).withEndAction(() -> cell.removeView(hammer)).start();
+    }
 
     private void hitWhack(int i) {
         if (whackLocked || i != up || i >= whackChoices.size()) return;
         whackLocked = true;
         stopWhackTick();
         GameWord w = whackChoices.get(i);
-        if (w.word.equals(whackTarget.word)) {
+        TextView mole = whackMoles.get(i);
+        if (w.word.equalsIgnoreCase(whackTarget.word)) {
             correct++;
-            Ui.round(holes.get(i), GREEN, 12);
-            setStatus("✅ 敲中啦！" + w.word);
+            Fx.get(this).ok();
+            setStatus("✅ 咚！敲中啦：" + w.word
+                    + (w.meaning == null || w.meaning.isEmpty() ? "" : " = " + w.meaning));
             say(w.word);
+            swingHammer(i, true);
+            Ui.round(mole, GREEN, 16);
+            mole.setTextColor(WHITE);
+            mole.animate().translationY(-Ui.dp(this, 46)).rotation(18f).alpha(0f)
+                    .setDuration(360).start();
         } else {
             lives--;
-            Ui.round(holes.get(i), CORAL, 12);
-            setStatus("❌ 敲错啦！目标是 " + whackTarget.word);
+            Fx.get(this).no();
+            setStatus("❌ 敲错啦！应该敲 “" + whackTarget.word + "” · 还剩 " + Math.max(0, lives) + " 条命");
+            say(whackTarget.word);
+            swingHammer(i, false);
+            Ui.round(mole, CORAL, 16);
+            mole.setTextColor(WHITE);
+            mole.animate().translationX(-Ui.dp(this, 10)).setDuration(70)
+                    .withEndAction(() -> mole.animate().translationX(Ui.dp(this, 10))
+                            .setDuration(70).withEndAction(() -> mole.animate().translationX(0)
+                                    .setDuration(70).start()).start()).start();
         }
-        later(() -> { round++; nextWhack(); }, 1100);
+        later(() -> { round++; nextWhack(); }, 1150);
     }
 
     /* ---------------- 8. 闪电记忆：看一眼就藏起来 ---------------- */
@@ -835,8 +942,8 @@ public class GameActivity extends Activity {
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        final TextView hint = Ui.text(this, "⚡ 记住这个词，1.5 秒后就消失", 12, MUTED);
-        final TextView big = Ui.text(this, flashWord.word, 34, INK);
+        final TextView hint = Ui.text(this, "⚡ 记住这个词，1.5 秒后就消失", 15, MUTED);
+        final TextView big = Ui.text(this, flashWord.word, 44, INK);
         big.setTypeface(null, Typeface.BOLD);
         c.addView(hint);
         c.addView(big);
@@ -847,7 +954,7 @@ public class GameActivity extends Activity {
         for (int i = 0; i < opts.size(); i++) {
             final GameWord w = opts.get(i);
             final Button b = Ui.button(this, w.meaning == null ? w.word : w.meaning,
-                    0xFFF3EFF8, INK, 15);
+                    0xFFF3EFF8, INK, 20);
             b.setOnClickListener(v -> answerFlash(b, w, btns));
             btns.add(b);
             box.addView(b);
@@ -868,6 +975,7 @@ public class GameActivity extends Activity {
         if (answered) return;
         answered = true;
         boolean ok = chosen.word.equalsIgnoreCase(flashWord.word);
+        if (ok) Fx.get(this).ok(); else Fx.get(this).no();
         Ui.round(b, ok ? GREEN : CORAL, 14);
         b.setTextColor(WHITE);
         if (ok) correct++;
@@ -903,11 +1011,11 @@ public class GameActivity extends Activity {
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        final TextView timer = Ui.text(this, "💣 8", 26, CORAL);
+        final TextView timer = Ui.text(this, "💣 8", 34, CORAL);
         timer.setTypeface(null, Typeface.BOLD);
         c.addView(timer);
-        c.addView(Ui.text(this, "限时选出正确的英文，把炸弹拆掉！", 12, MUTED));
-        TextView zh = Ui.text(this, bombWord.meaning, 24, INK);
+        c.addView(Ui.text(this, "限时选出正确的英文，把炸弹拆掉！", 15, MUTED));
+        TextView zh = Ui.text(this, bombWord.meaning, 30, INK);
         zh.setTypeface(null, Typeface.BOLD);
         c.addView(zh);
 
@@ -917,8 +1025,8 @@ public class GameActivity extends Activity {
             LinearLayout row = Ui.row(this);
             for (int j = i; j < Math.min(i + cols, opts.size()); j++) {
                 final GameWord w = opts.get(j);
-                final Button b = Ui.button(this, w.word, 0xFFF3EFF8, INK, 16);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1);
+                final Button b = Ui.button(this, w.word, 0xFFF3EFF8, INK, 20);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 62), 1);
                 p.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
                 b.setLayoutParams(p);
                 b.setOnClickListener(v -> answerBomb(b, w, btns));
@@ -967,8 +1075,8 @@ public class GameActivity extends Activity {
         boolean ok = chosen.word.equalsIgnoreCase(bombWord.word);
         Ui.round(b, ok ? GREEN : CORAL, 14);
         b.setTextColor(WHITE);
-        if (ok) correct++;
-        else {
+        if (ok) { correct++; Fx.get(this).ok(); } else Fx.get(this).no();
+        if (!ok) {
             for (Button x : btns) {
                 if (String.valueOf(x.getText()).equalsIgnoreCase(bombWord.word)) {
                     Ui.round(x, GREEN, 14);
@@ -983,10 +1091,56 @@ public class GameActivity extends Activity {
         later(() -> { round++; nextBomb(); }, 1500);
     }
 
-    /* ---------------- 10. 听写小达人：听发音写单词 ---------------- */
+    /* ---------------- 10. 听写小达人：填空式拼写 ---------------- */
     private GameWord dictWord;
+    private String dictAnswer, dictMask;
+    private final java.util.Map<String, String> lastMask = new java.util.HashMap<>();
 
     private void setupDictation() { correct = 0; round = 1; total = AppStore.rounds(this); nextDictation(); }
+
+    /**
+     * 挖空样式：首字母永远给出，其余随机留空。
+     * 同一个词再次出现时会换一批空位（用 lastMask 记着上一次的样式），
+     * 这样每次记的都是不同的位置，比整词抄写更能加深记忆。
+     */
+    private String makeMask(String answer) {
+        int n = answer.length();
+        int hide;
+        if (n <= 3) hide = 1;
+        else if (n <= 5) hide = 2;
+        else if (n <= 7) hide = 3;
+        else hide = Math.max(3, Math.round(n * 0.45f));
+        hide = Math.min(hide, Math.max(1, n - 1));
+
+        String prev = lastMask.get(answer.toLowerCase(Locale.US));
+        String mask = null;
+        for (int attempt = 0; attempt < 12; attempt++) {
+            StringBuilder b = new StringBuilder(answer);
+            List<Integer> pos = new ArrayList<>();
+            for (int i = 1; i < n; i++) pos.add(i);
+            Collections.shuffle(pos, RND);
+            for (int i = 0; i < hide && i < pos.size(); i++) b.setCharAt(pos.get(i), '_');
+            mask = b.toString();
+            if (!mask.equals(prev)) break;
+        }
+        lastMask.put(answer.toLowerCase(Locale.US), mask);
+        return mask;
+    }
+
+    private String missing(String answer, String mask) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < answer.length(); i++) if (mask.charAt(i) == '_') b.append(answer.charAt(i));
+        return b.toString();
+    }
+
+    private String spaced(String mask) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < mask.length(); i++) {
+            if (i > 0) b.append(' ');
+            b.append(mask.charAt(i) == '_' ? '_' : mask.charAt(i));
+        }
+        return b.toString();
+    }
 
     private void nextDictation() {
         if (round > total) { finishGame(correct, total); return; }
@@ -996,50 +1150,64 @@ public class GameActivity extends Activity {
         dictWord = picked.get(0);
         String cleaned = dictWord.word.replaceAll("[^A-Za-z]", "");
         if (cleaned.isEmpty()) cleaned = "word";
-        final String answer = cleaned;
+        dictAnswer = cleaned;
+        dictMask = makeMask(dictAnswer);
+        final String need = missing(dictAnswer, dictMask);
         setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
 
         LinearLayout c = qcard();
-        c.addView(Ui.text(this, "✍️ 听发音，把单词写出来", 13, MUTED));
+        c.addView(Ui.text(this, "✍️ 听发音，把空着的字母填出来", 14, MUTED));
         c.addView(Ui.text(this, "“" + (dictWord.meaning == null ? "" : dictWord.meaning) + "”",
-                20, INK));
-        c.addView(Ui.text(this, "首字母 " + answer.substring(0, 1).toUpperCase(Locale.US)
-                + " · 共 " + answer.length() + " 个字母", 12, MUTED));
+                22, INK));
+
+        TextView puzzle = Ui.text(this, spaced(dictMask), 32, INK);
+        puzzle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        puzzle.setLetterSpacing(0.08f);
+        puzzle.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 8));
+        c.addView(puzzle);
+        c.addView(Ui.text(this, "共 " + dictAnswer.length() + " 个字母 · 要填 "
+                + need.length() + " 个空（首字母已经给你了）", 13, MUTED));
 
         final EditText in = new EditText(this);
-        in.setHint("在这里输入单词");
+        in.setHint("依次填出空着的 " + need.length() + " 个字母");
         in.setSingleLine(true);
-        in.setTextSize(18);
+        in.setTextSize(22);
+        in.setGravity(Gravity.CENTER);
         Ui.round(in, 0xFFF7F3FA, 12);
         in.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
         c.addView(in, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 58)));
 
-        Button re = Ui.button(this, "🔊 再听一遍", 0xFFE4F9F7, INK, 14);
+        Button re = Ui.button(this, "🔊 再听一遍", 0xFFE4F9F7, INK, 16);
         re.setOnClickListener(v -> say(dictWord.word));
         c.addView(re);
 
-        final TextView feed = Ui.text(this, "", 13, MUTED);
+        final TextView feed = Ui.text(this, "", 15, MUTED);
         c.addView(feed);
 
-        Button check = Ui.button(this, "检查 ✅", CORAL, WHITE, 14);
+        Button check = Ui.button(this, "检查 ✅", CORAL, WHITE, 17);
         check.setOnClickListener(v -> {
             if (answered) return;
-            String got = in.getText().toString().trim();
-            if (got.isEmpty()) { feed.setText("先写一点吧～"); return; }
+            String got = in.getText().toString().trim().replaceAll("\\s+", "");
+            if (got.isEmpty()) { feed.setText("先填几个字母吧～"); return; }
             answered = true;
-            boolean ok = got.equalsIgnoreCase(answer);
+            // 只填空着的字母 或 干脆把整词写全，两种都算对
+            boolean ok = got.length() == dictAnswer.length()
+                    ? got.equalsIgnoreCase(dictAnswer)
+                    : got.equalsIgnoreCase(need);
             if (ok) correct++;
-            feed.setText(ok ? "✅ 拼写正确！" + answer : "❌ 正确拼写：" + answer);
+            if (ok) Fx.get(this).ok(); else Fx.get(this).no();
             feed.setTextColor(ok ? GREEN : CORAL);
-            say(answer);
-            later(() -> { round++; nextDictation(); }, 1700);
+            feed.setText(ok ? "✅ 填对啦！完整拼写：" + dictAnswer
+                    : "❌ 正确的是：" + dictAnswer + "\n空着的字母是 " + need);
+            say(dictAnswer);
+            later(() -> { round++; nextDictation(); }, 1900);
         });
         c.addView(check);
 
         area.removeAllViews();
         area.addView(c);
-        sayLater(answer, 500);
+        sayLater(dictWord.word, 450);
     }
 
     /* ---------------- 11. 拆词小工匠：拆开零件再拼回来 ---------------- */
@@ -1077,12 +1245,12 @@ public class GameActivity extends Activity {
         LinearLayout c = qcard();
         c.addView(Ui.text(this, "✂️ 按顺序点零件，把这个单词拼出来", 13, MUTED));
 
-        TextView big = Ui.text(this, word, 26, INK);
+        TextView big = Ui.text(this, word, 32, INK);
         big.setTypeface(null, Typeface.BOLD);
         big.setGravity(Gravity.CENTER);
         c.addView(big);
 
-        TextView slot = Ui.text(this, "", 19, PURPLE);
+        TextView slot = Ui.text(this, "", 25, PURPLE);
         slot.setGravity(Gravity.CENTER);
         c.addView(slot);
 
@@ -1099,7 +1267,7 @@ public class GameActivity extends Activity {
         };
         refresh.run();
 
-        TextView feed = Ui.text(this, "", 13, MUTED);
+        TextView feed = Ui.text(this, "", 15, MUTED);
         feed.setGravity(Gravity.CENTER);
         c.addView(feed);
 
@@ -1114,7 +1282,7 @@ public class GameActivity extends Activity {
         for (int idx : order) {
             WordBreak.Part p = parts.get(idx);
             String label = p.note == null || p.note.isEmpty() ? p.text : p.text + "\n" + p.note;
-            Button b = Ui.button(this, label, 0xFFF2EDFF, INK, 15);
+            Button b = Ui.button(this, label, 0xFFF2EDFF, INK, 18);
             Ui.round(b, 0xFFF2EDFF, 14);
             b.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
             b.setOnClickListener(v -> {
@@ -1129,6 +1297,7 @@ public class GameActivity extends Activity {
                         answered = true;
                         boolean perfect = wrong[0] == 0;
                         if (wrong[0] < 3) correct++;
+                        Fx.get(this).ok();
                         String note = WordBreak.notes(word);
                         feed.setTextColor(perfect ? GREEN : AMBER);
                         feed.setText((perfect ? "✅ 一次就对！" : "✅ 拼好啦！") + "\n"
@@ -1144,6 +1313,7 @@ public class GameActivity extends Activity {
                     }
                 } else {
                     wrong[0]++;
+                    Fx.get(this).no();
                     feed.setTextColor(CORAL);
                     feed.setText("❌ 这个还不是下一步（错 " + wrong[0] + " 次）· 先看已经拼到哪了");
                 }

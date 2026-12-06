@@ -10,8 +10,8 @@ android {
         applicationId "com.wordfun.app"
         minSdk 24
         targetSdk 34
-        versionCode 7
-        versionName "5.1"
+        versionCode 8
+        versionName "6.0"
 
         // 文字识别库自带 4 种 CPU 架构的原生库（每种 6~10 MB），
         // x86 / x86_64 只有模拟器会用，手机平板都是 ARM，砍掉能省 21 MB。
@@ -34,7 +34,7 @@ android {
 
     // 内置语音包和音频本身已经是压缩格式，再压一遍只是浪费时间
     androidResources {
-        noCompress 'zip', 'ogg'
+        noCompress 'zip', 'ogg', 'wav'
     }
 }
 

@@ -29,6 +29,8 @@ public final class WordRepo {
     private final List<GameWord> allTextbook = new ArrayList<>();
     private final List<GameWord> builtin = new ArrayList<>();
     private final Map<String, String> meaningIndex = new HashMap<>();
+    /** 全量索引：教材 / 内置 / 导入 / 托福，供单词查询用 O(1) 命中。 */
+    private final Map<String, GameWord> index = new HashMap<>();
     private List<GameWord> custom = new ArrayList<>();
     /** 用户自己上传的训练句子，{英文句子, 中文}，用于语法挖空与整句朗读。 */
     private final List<String[]> sentences = new ArrayList<>();
@@ -104,6 +106,131 @@ public final class WordRepo {
 
         loadCustom();
         loadSentences();
+        buildIndex();
+    }
+
+    /** 把全部词条塞进索引，单词查询和例句查询都走这里。 */
+    private void buildIndex() {
+        index.clear();
+        for (GameWord w : builtin) index.putIfAbsent(key(w.word), w);
+        for (GameWord w : allTextbook) index.putIfAbsent(key(w.word), w);
+        for (GameWord w : custom) index.put(key(w.word), w);   // 自己的词优先
+    }
+
+    private String key(String s) {
+        return s == null ? "" : s.trim().toLowerCase().replace('’', '\'');
+    }
+
+    /** 精确查一个词（不分大小写，容忍首尾空格）。查不到返回 null。 */
+    public GameWord find(String raw) {
+        String k = key(raw);
+        if (k.isEmpty()) return null;
+        GameWord w = index.get(k);
+        if (w != null) return w;
+        // 用户可能只记得词根，退一步找词形变化（-s / -ed / -ing）
+        String[] tails = {"s", "es", "ed", "d", "ing", "er", "est", "ly"};
+        for (String t : tails) {
+            if (k.length() > t.length() + 2 && k.endsWith(t)) {
+                GameWord base = index.get(k.substring(0, k.length() - t.length()));
+                if (base != null) return base;
+            }
+        }
+        return null;
+    }
+
+    /** 前缀联想：输入 ab 就列出所有以 ab 开头的词，最多 n 个。 */
+    public List<GameWord> suggest(String raw, int n) {
+        String k = key(raw);
+        List<GameWord> out = new ArrayList<>();
+        if (k.isEmpty()) return out;
+        List<String> keys = new ArrayList<>(index.keySet());
+        Collections.sort(keys);
+        for (String s : keys) {
+            if (s.startsWith(k)) {
+                out.add(index.get(s));
+                if (out.size() >= n) break;
+            }
+        }
+        // 前缀没有的话，用「包含」兜底，防止用户记错开头
+        if (out.isEmpty() && k.length() >= 3) {
+            for (String s : keys) {
+                if (s.contains(k)) {
+                    out.add(index.get(s));
+                    if (out.size() >= n) break;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 例句：内置词用真人写的句子，其余词按词性套用常用句型。
+     * 返回 {英文, 中文}，永远不为 null。
+     */
+    public String[] example(GameWord w) {
+        if (w == null || w.word == null) return new String[]{"", ""};
+        String word = w.word.trim();
+        for (WordData.Word b : WordData.WORDS) {
+            if (b.word.equalsIgnoreCase(word) && b.sentence != null) {
+                return new String[]{b.sentence, b.sentenceCn == null ? "" : b.sentenceCn};
+            }
+        }
+        String zh = w.meaning == null ? "" : w.meaning;
+        String core = coreMeaning(zh);
+        String pos = posOf(zh);
+        if (pos.startsWith("v")) {
+            return new String[]{"I " + lowerFirst(word) + " every day.",
+                    "我每天" + (core.isEmpty() ? "都做这件事" : "都" + core) + "。"};
+        }
+        if (pos.startsWith("a")) {
+            return new String[]{"It looks " + lowerFirst(word) + " today.",
+                    "它今天看起来很" + (core.isEmpty() ? "不错" : core) + "。"};
+        }
+        if (pos.startsWith("ad")) {
+            return new String[]{"She does it " + lowerFirst(word) + ".",
+                    "她" + (core.isEmpty() ? "这样" : core) + "地做这件事。"};
+        }
+        String art = "aeiou".indexOf(Character.toLowerCase(word.charAt(0))) >= 0 ? "an " : "a ";
+        return new String[]{"This is " + art + lowerFirst(word) + ".",
+                "这是" + (core.isEmpty() ? "它" : core) + "。"};
+    }
+
+    /** 从「n. 尺子；统治者」里取出「尺子」这种能读的中文核心义。 */
+    public String coreMeaning(String zh) {
+        if (zh == null) return "";
+        String s = zh.trim();
+        s = s.replaceAll("^(n|v|vt|vi|adj|adv|a|ad|prep|conj|pron|num|art|int)\\.?\\s*", "");
+        s = s.replaceAll("^\\d+\\s*", "");
+        int cut = s.length();
+        for (String sep : new String[]{"；", ";", "，", ",", "、", "（", "(", " "}) {
+            int i = s.indexOf(sep);
+            if (i > 0 && i < cut) cut = i;
+        }
+        s = s.substring(0, cut).trim();
+        return s.length() > 12 ? s.substring(0, 12) : s;
+    }
+
+    private String posOf(String zh) {
+        if (zh == null) return "";
+        String s = zh.trim().toLowerCase();
+        if (s.startsWith("adj") || s.startsWith("a.")) return "adj";
+        if (s.startsWith("adv") || s.startsWith("ad.")) return "adv";
+        if (s.startsWith("v")) return "v";
+        if (s.startsWith("n")) return "n";
+        return "n";
+    }
+
+    private String lowerFirst(String s) {
+        return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
+    }
+
+    /** 这个词在哪一册、哪个单元（查不到返回空串）。 */
+    public String where(GameWord w) {
+        if (w == null) return "";
+        if (w.custom) return "我的词库";
+        if (w.bookTitle == null) return "";
+        if (w.unit == null || w.unit.isEmpty()) return w.bookTitle;
+        return w.bookTitle + " · " + w.unit;
     }
 
     private String shorten(String zh) {
@@ -145,6 +272,7 @@ public final class WordRepo {
             case "primary":
             case "junior":
             case "senior":
+            case "toefl":
                 for (GameWord w : allTextbook) if (source.equals(stageOf(w.bookId))) out.add(w);
                 break;
             case "all":
@@ -160,6 +288,7 @@ public final class WordRepo {
         if (bookId.contains("primary")) return "primary";
         if (bookId.contains("junior")) return "junior";
         if (bookId.contains("senior")) return "senior";
+        if (bookId.contains("toefl")) return "toefl";
         return "";
     }
 
@@ -204,6 +333,7 @@ public final class WordRepo {
             a.put(o);
         }
         AppStore.set(ctx, "custom_words", a.toString());
+        buildIndex();
     }
 
     public int addCustom(List<String> words) {

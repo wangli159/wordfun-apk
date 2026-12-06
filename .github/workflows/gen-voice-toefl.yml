@@ -1,0 +1,37 @@
+name: 生成托福词汇语音包
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/gen_voice_toefl.py'
+      - '.github/workflows/gen-voice-toefl.yml'
+      - 'app/src/main/assets/textbooks/toefl-wordlist.json'
+
+jobs:
+  toefl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装 edge-tts
+        run: pip install --quiet edge-tts
+
+      - name: 合成托福词语音
+        run: python tools/gen_voice_toefl.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-toefl
+          path: build/voice2.zip
+          retention-days: 7

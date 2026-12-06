@@ -1,9 +1,10 @@
 {
-  "description": "人教版英语词库：精通版小学 8 册 + PEP 小学 + 初中 + 高中 2019",
+  "description": "英语词库：人教精通版小学 8 册 + PEP 小学/初中/高中 20 册 + 托福核心词汇",
   "stages": [
     "primary",
     "junior",
-    "senior"
+    "senior",
+    "toefl"
   ],
   "generatedAt": "2026-07-15T17:31:42.496Z",
   "books": [
@@ -202,6 +203,13 @@
       "stage": "senior",
       "words": 348,
       "units": 5
+    },
+    {
+      "id": "toefl-wordlist",
+      "title": "托福核心词汇",
+      "stage": "toefl",
+      "words": 3278,
+      "units": 33
     }
   ]
 }

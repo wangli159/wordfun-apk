@@ -25,9 +25,10 @@ import java.util.zip.ZipInputStream;
  */
 public final class VoicePack {
 
-    private static final String ASSET = "voice.zip";
+    /** 主包（教材词 + 内置词 + 句子）+ 托福补丁包，两个都解压到同一目录。 */
+    private static final String[] ASSETS = {"voice.zip", "voice2.zip"};
     private static final String PREFS = "voice_pack";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     private static VoicePack instance;
 
@@ -74,14 +75,30 @@ public final class VoicePack {
             deleteTree(dir);
             if (!dir.mkdirs() && !dir.isDirectory()) return;
 
-            InputStream raw = ctx.getAssets().open(ASSET);
-            ZipInputStream zin = new ZipInputStream(raw);
+            int count = 0;
+            for (String asset : ASSETS) {
+                count += unpackOne(asset);
+            }
+            if (count == 0) { ready = false; return; }
+            sp.edit().putInt("version", VERSION).apply();
+            ready = true;
+        } catch (Throwable t) {
+            ready = false;   // 解压失败就退回系统 TTS，不至于崩溃
+        }
+    }
+
+    /** 解压一个 asset 压缩包到私有目录，返回写入的音频条数。 */
+    private int unpackOne(String assetName) {
+        int count = 0;
+        try (InputStream raw = ctx.getAssets().open(assetName);
+             ZipInputStream zin = new ZipInputStream(raw)) {
             ZipEntry e;
             byte[] buf = new byte[16384];
             int n;
             while ((e = zin.getNextEntry()) != null) {
                 if (e.isDirectory()) continue;
                 String name = new File(e.getName()).getName();
+                if (!name.endsWith(".ogg") && !name.endsWith(".mp3")) continue;
                 File out = new File(dir, name);
                 FileOutputStream fo = new FileOutputStream(out);
                 try {
@@ -89,14 +106,13 @@ public final class VoicePack {
                 } finally {
                     fo.close();
                 }
+                count++;
                 zin.closeEntry();
             }
-            zin.close();
-            sp.edit().putInt("version", VERSION).apply();
-            ready = true;
-        } catch (Throwable t) {
-            ready = false;   // 解压失败就退回系统 TTS，不至于崩溃
+        } catch (Throwable ignored) {
+            // 没有这个包（比如旧版没托福包）就跳过
         }
+        return count;
     }
 
     private static void deleteTree(File f) {

@@ -23,7 +23,14 @@ jobs:
               echo "  $TAG 没有，换下一个"
             done
           fi
-          ls -lh app/src/main/assets/voice.zip
+          # 托福补丁包（只有托福新增词）：没有也能编译，只是那些词退回系统发音
+          if [ ! -s app/src/main/assets/voice2.zip ]; then
+            echo "尝试下载托福语音包 voice2.zip ..."
+            curl -sSL --retry 3 -f -o app/src/main/assets/voice2.zip \
+              "https://github.com/${{ github.repository }}/releases/download/voice-pack-v3/voice2.zip" \
+              || rm -f app/src/main/assets/voice2.zip
+          fi
+          ls -lh app/src/main/assets/voice*.zip
 
       - name: 设置 JDK 17
         uses: actions/setup-java@v4
