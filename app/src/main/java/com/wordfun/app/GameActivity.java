@@ -749,13 +749,14 @@ public class GameActivity extends Activity {
         later(() -> { round++; if (isE2C) nextE2C(); else nextC2E(); }, 1300);
     }
 
-    /* ---------------- 5. 单词打地鼠（地鼠冒头动画 + 锤子敲击） ---------------- */
+    /* ---------------- 5. 单词打地鼠（自绘地鼠从洞里冒头 + 锤子敲击） ---------------- */
     private GameWord whackTarget;
     private List<GameWord> whackChoices;
-    private int lives = 3, up = -1;
+    private int lives = 3;
     private boolean whackLocked = false;
     private final List<FrameLayout> whackCells = new ArrayList<>();
-    private final List<TextView> whackMoles = new ArrayList<>();
+    private final List<MoleView> whackMoles = new ArrayList<>();
+    private final Set<Integer> whackUp = new HashSet<>();
 
     private void setupWhack() {
         correct = 0; round = 1; total = Math.max(6, AppStore.rounds(this)); lives = 3;
@@ -764,7 +765,8 @@ public class GameActivity extends Activity {
 
     private void nextWhack() {
         if (round > total || lives <= 0) { finishGame(correct, total); return; }
-        whackLocked = false; up = -1;
+        whackLocked = false;
+        whackUp.clear();
         List<GameWord> three = pickWords(3);
         if (three.isEmpty()) { finishGame(correct, round - 1); return; }
         whackTarget = three.get(0);
@@ -774,11 +776,11 @@ public class GameActivity extends Activity {
                 + repeat(" ❤️", Math.max(0, lives)));
 
         LinearLayout c = qcard();
-        TextView tgt = Ui.text(this, "🔨 " + whackTarget.word, 30, CORAL);
+        TextView tgt = Ui.text(this, "🥊 敲中：" + whackTarget.word, 30, CORAL);
         tgt.setTypeface(null, Typeface.BOLD);
         c.addView(tgt);
         c.addView(Ui.text(this, whackTarget.meaning == null ? "" : whackTarget.meaning, 17, INK));
-        c.addView(Ui.text(this, "🐹 地鼠从洞里冒出来时，敲中写着目标词的那只！", 13, MUTED));
+        c.addView(Ui.text(this, "地鼠从洞里钻出来时，敲中写着目标词的那只！", 14, MUTED));
 
         int cols = Math.min(3, Math.max(1, whackChoices.size()));
         whackCells.clear();
@@ -788,40 +790,17 @@ public class GameActivity extends Activity {
             for (int j = i; j < Math.min(i + cols, whackChoices.size()); j++) {
                 final int idx = j;
                 FrameLayout cell = new FrameLayout(this);
-                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.dp(this, 138), 1);
-                cp.setMargins(Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 5), Ui.dp(this, 2));
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.dp(this, 152), 1);
+                cp.setMargins(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 2));
                 cell.setLayoutParams(cp);
                 cell.setClipChildren(true);
 
-                // 洞口：一个深色椭圆，地鼠从里面钻出来
-                View hole = new View(this);
-                GradientDrawable hg = new GradientDrawable();
-                hg.setShape(GradientDrawable.OVAL);
-                hg.setColor(0xFF3E3355);
-                hole.setBackground(hg);
-                FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(
-                        Ui.dp(this, 84), Ui.dp(this, 26));
-                hp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-                hp.bottomMargin = Ui.dp(this, 6);
-                cell.addView(hole, hp);
-
-                // 地鼠本体：一开始缩在洞口下面
-                TextView mole = new TextView(this);
-                mole.setText((whackChoices.get(j).emoji == null ? "🐹" : whackChoices.get(j).emoji)
-                        + "\n" + whackChoices.get(j).word);
-                mole.setTextSize(whackChoices.get(j).word.length() > 10 ? 13 : 16);
-                mole.setTextColor(INK);
-                mole.setGravity(Gravity.CENTER);
-                mole.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6));
-                Ui.round(mole, 0xFFFFE3A3, 16);
-                FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 96));
-                mp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-                mp.bottomMargin = Ui.dp(this, 8);
-                mole.setLayoutParams(mp);
-                mole.setVisibility(View.INVISIBLE);
-                mole.setTranslationY(Ui.dp(this, 132));
-                cell.addView(mole);
+                // 地鼠全部用 Canvas 自绘：土堆 + 洞口 + 冒出来的地鼠（不依赖 emoji 字体）
+                MoleView mole = new MoleView(this);
+                mole.setLabel(whackChoices.get(j).word);
+                mole.setFlip(j % 2 == 1);
+                cell.addView(mole, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
                 cell.setOnClickListener(v -> hitWhack(idx));
                 row.addView(cell);
@@ -835,28 +814,21 @@ public class GameActivity extends Activity {
         startWhackTick();
     }
 
-    /** 让一只地鼠从洞里冒出来，其余缩回去。 */
+    /** 让两只地鼠从洞里冒出来（错开 90ms），其余缩回去。 */
     private void popWhack() {
-        for (TextView m : whackMoles) {
-            if (m.getVisibility() != View.VISIBLE) continue;
-            m.animate().translationY(Ui.dp(this, 132)).setDuration(150)
-                    .withEndAction(() -> m.setVisibility(View.INVISIBLE)).start();
-        }
         if (whackMoles.isEmpty()) return;
-        int idx;
-        int guard = 0;
-        do { idx = RND.nextInt(whackMoles.size()); } while (idx == up && whackMoles.size() > 1 && ++guard < 8);
-        up = idx;
-        final TextView mole = whackMoles.get(idx);
-        mole.setVisibility(View.VISIBLE);
-        mole.setTranslationY(Ui.dp(this, 132));
-        mole.setScaleX(0.7f);
-        mole.setScaleY(0.7f);
-        mole.setAlpha(1f);
-        mole.animate().translationY(0).scaleX(1f).scaleY(1f)
-                .setDuration(230)
-                .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f))
-                .start();
+        for (int i : new ArrayList<>(whackUp))
+            if (i < whackMoles.size()) whackMoles.get(i).sink();
+        whackUp.clear();
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < whackMoles.size(); i++) order.add(i);
+        Collections.shuffle(order, RND);
+        int n = whackMoles.size() >= 2 ? 2 : 1;
+        for (int k = 0; k < n; k++) {
+            int i = order.get(k);
+            whackUp.add(i);
+            whackMoles.get(i).popUp(k * 90L);
+        }
     }
 
     private void startWhackTick() {
@@ -865,40 +837,43 @@ public class GameActivity extends Activity {
             @Override public void run() {
                 if (whackLocked) return;
                 popWhack();
-                handler.postDelayed(this, 1050);
+                handler.postDelayed(this, 1150);
             }
         };
-        handler.postDelayed(whackTick, 520);
+        handler.postDelayed(whackTick, 420);
     }
 
     private void stopWhackTick() {
         if (whackTick != null) { handler.removeCallbacks(whackTick); whackTick = null; }
     }
 
-    /** 锤子砸下去：在被打的地鼠上飞出一个 🔨 并旋转。 */
+    /** 锤子砸下去：在被打的那一格上飞出一道白色冲击波。 */
     private void swingHammer(int i, boolean hit) {
         if (i < 0 || i >= whackCells.size()) return;
         final FrameLayout cell = whackCells.get(i);
-        final TextView hammer = new TextView(this);
-        hammer.setText(hit ? "🔨💥" : "🔨💨");
-        hammer.setTextSize(30);
-        hammer.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        final View ring = new View(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setStroke(Ui.dp(this, 3), hit ? GREEN : CORAL);
+        g.setColor(0x00000000);
+        ring.setBackground(g);
+        int size = Ui.dp(this, 40);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(size, size);
         p.gravity = Gravity.CENTER;
-        hammer.setLayoutParams(p);
-        hammer.setRotation(-35f);
-        cell.addView(hammer);
-        hammer.animate().rotation(15f).translationY(-Ui.dp(this, 18)).alpha(0f)
-                .setDuration(420).withEndAction(() -> cell.removeView(hammer)).start();
+        p.topMargin = Ui.dp(this, 30);
+        ring.setLayoutParams(p);
+        ring.setScaleX(0.5f); ring.setScaleY(0.5f); ring.setAlpha(1f);
+        cell.addView(ring);
+        ring.animate().scaleX(2.1f).scaleY(2.1f).alpha(0f)
+                .setDuration(430).withEndAction(() -> cell.removeView(ring)).start();
     }
 
     private void hitWhack(int i) {
-        if (whackLocked || i != up || i >= whackChoices.size()) return;
+        if (whackLocked || i < 0 || i >= whackChoices.size() || !whackUp.contains(i)) return;
         whackLocked = true;
         stopWhackTick();
         GameWord w = whackChoices.get(i);
-        TextView mole = whackMoles.get(i);
+        MoleView mole = whackMoles.get(i);
         if (w.word.equalsIgnoreCase(whackTarget.word)) {
             correct++;
             Fx.get(this).ok();
@@ -906,24 +881,16 @@ public class GameActivity extends Activity {
                     + (w.meaning == null || w.meaning.isEmpty() ? "" : " = " + w.meaning));
             say(w.word);
             swingHammer(i, true);
-            Ui.round(mole, GREEN, 16);
-            mole.setTextColor(WHITE);
-            mole.animate().translationY(-Ui.dp(this, 46)).rotation(18f).alpha(0f)
-                    .setDuration(360).start();
+            mole.hitOk();
         } else {
             lives--;
             Fx.get(this).no();
             setStatus("❌ 敲错啦！应该敲 “" + whackTarget.word + "” · 还剩 " + Math.max(0, lives) + " 条命");
             say(whackTarget.word);
             swingHammer(i, false);
-            Ui.round(mole, CORAL, 16);
-            mole.setTextColor(WHITE);
-            mole.animate().translationX(-Ui.dp(this, 10)).setDuration(70)
-                    .withEndAction(() -> mole.animate().translationX(Ui.dp(this, 10))
-                            .setDuration(70).withEndAction(() -> mole.animate().translationX(0)
-                                    .setDuration(70).start()).start()).start();
+            mole.hitBad();
         }
-        later(() -> { round++; nextWhack(); }, 1150);
+        later(() -> { round++; nextWhack(); }, 1250);
     }
 
     /* ---------------- 8. 闪电记忆：看一眼就藏起来 ---------------- */
