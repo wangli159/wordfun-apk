@@ -1,167 +1,165 @@
-# 玩转单词 · 原生 Android 版（v4.1）
+# 玩转单词 · 原生 Android 版（v5.1）
 
-面向中小学生的原生 Android 背单词 App：搞笑小剧场记读音，小游戏记单词。
-
-**纯原生（Java + Android SDK），没有 WebView、不依赖任何网址、离线可用、无需注册账号。**
-
-v4.0 的关键变化：**工程改成零第三方依赖**。原来用的 OCR 识别库（ML Kit）要联网从 Google 服务器下载，
-国内经常同步失败 —— 这也是你之前一直卡住的原因之一。现在整个工程只依赖 Android 系统自带 API，
-Gradle 同步不需要下载任何第三方库，在任何一台装有 Android Studio 的电脑上都能一次编译成功。
-
-v4.1 又加了两个一键脚本（`build-apk-windows.bat` / `build-apk-mac.command`）：
-不用点菜单、不用记路径，双击 → 等 → 桌面上出现 `WordFun.apk`。
+中小学生背单词 App。**纯原生 Android（Java + 系统控件），没有 WebView，不联网，装完就能用。**
 
 ---
 
-## 一、双击一次，拿到安装包（完全免费，不需要注册任何账号）
+## 一、v5.1 改了什么（对应你提的四件事）
 
-| 你的电脑 | 双击哪个文件 |
+| 你提的问题 | 这一版的处理 |
 | --- | --- |
-| Windows | `build-apk-windows.bat` |
-| Mac | `build-apk-mac.command`（右键 → 打开） |
-
-脚本会自动找到 Android Studio 自带的 JDK、自动找 SDK、自动编译，
-**并把生成的安装包复制到你的桌面，文件名 `WordFun.apk`**，最后自动打开所在文件夹。
-
-首次运行 5~15 分钟（在下载 Gradle 编译工具），之后几十秒出包。
-想看着界面操作就走下面第二节的手动方式，效果一样。
-
-产物路径：`app/build/outputs/apk/debug/app-debug.apk`
+| 点了拍照调不起相机 | **根因**：Android 11 起有「包可见性」限制，旧代码用 `resolveActivity` 查相机，查不到就提示「没有相机应用」。现在去掉这个误判，直接启动相机，并补上 Manifest 的 `<queries>` 声明，失败才给提示 |
+| 拍照上传识别不了 | **原来根本没有识别**（只有看图手打）。现在接上 ML Kit 离线文字识别，模型打在 APK 里，**不联网**；识别结果先放进可编辑文本框，改完再导入 |
+| 要能传文件 | 新增「📄 从文件导入」，支持 `.txt` / `.csv`，UTF-8 与 GBK 都认，一行一个词、可带中文 |
+| 要人教精通版 | 新增**精通版小学 8 册**（三上~六下，每册 6 个单元），共 868 词，和 PEP 那 20 册并列可选 |
+| 游戏词汇量想设 | 每局题数可设 **5 / 8 / 10 / 15 / 20**：在「我的」里设，或在小游戏顶部那行状态字上点一下直接改（改完自动重开一局） |
 
 ---
 
-## 二、手动方式（用 Android Studio 界面点）
+## 二、发音不再依赖手机
 
-### 第 1 步：下载安装 Android Studio
+### 之前为什么没声音
 
-- 地址：`https://developer.android.com/studio`
-- 下载后一路 `Next` 装完，安装向导里勾选 **Android SDK**（默认就勾着）
-- 首次启动如果问 `Do you want to import settings?` → 选 `Do not import settings`
-- 如果弹 `Android SDK` 下载窗口，勾选 **Android SDK Platform 34**，点 `Next` 让它装完（约 1~2 GB，只需一次）
+原先是调用手机系统的「文字转语音」（TTS）。**国产手机大多只装了中文音库**，
+一旦请求英语发音，系统返回 `LANG_MISSING_DATA` —— 代码拿不到声音，就一个字也读不出来。
+这不是 Bug，是手机上根本没有那份英语语音数据。
 
-> Android Studio 是免费软件，**不需要 Google 账号、不需要登录**。
-> 启动时可能提示可以登录，直接点 `Skip` / 叉掉即可。
+### 现在怎么做的
 
-### 第 2 步：打开工程
+**把语音直接打包进 APK。**
 
-- 启动页选 `Open`（不是 `New Project`）
-- 选中本文件夹 `wordfun-native`（里面能看到 `settings.gradle` 那一层），点 `OK`
-- 底部会出现 `Gradle Sync` 进度条，**第一次要等 3~10 分钟**（在下载编译工具 + Gradle 本体）
-- 同步完成后底部状态栏显示 `Gradle sync finished`，代码不再标红
+- 构建时用神经音色批量合成 **5247 条英文音频**，美式 / 英式各一套，共 **10494 条**
+- 覆盖：20 册人教版教材的 5211 个词条 + 内置趣味词 + 例句 + 语法题完整句
+- 打包成 `assets/voice.zip`（44.9 MB），**首次启动在后台解压到 App 私有目录**（约 8~12 秒）
+- 运行时用 `MediaPlayer` 播放本地 ogg 文件，**全程离线，与手机语音库无关**
 
-### 第 3 步：出包
+音频命名规则（Java 端与打包脚本必须一致）：
 
-- 菜单 `Build` → `Build Bundle(s) / APK(s)` → `Build APK(s)`
-- 等 1~3 分钟，右下角弹出 `APK(s) generated successfully`，点 `locate`
-- 得到的 `app-debug.apk`（约 3~5 MB）就是安装包
+```
+key  = 文本去首尾空格后转小写
+name = (美式 ? "us_" : "gb_") + crc32(key) 的 8 位十六进制 + ".ogg"
+```
 
-### 第 4 步：装到手机 / 平板
+三级兜底，保证一定有声音：
 
-- 数据线连电脑，把 `app-debug.apk` 拷进手机任意目录
-- 手机上点开这个 apk 文件 → 允许「安装未知来源应用」→ 安装完成
-
-没有数据线也可以：把 apk 发到微信「文件传输助手」，在手机上点开即可安装。
+1. 内置语音包（主力）
+2. 手机系统 TTS（只用于用户自己新造、包里没有的词）
+3. 都不行时，把原因写在「我的 → 语音状态」里，不再无声无息
 
 ---
 
-## 三、如果中途卡住了
+## 三、拆词记忆法 + 拆词小工匠
 
-| 现象 | 原因 | 怎么办 |
-| --- | --- | --- |
-| 卡在 `Downloading gradle-8.7-bin.zip` 很久 | 从官方服务器下载 Gradle 慢 | 打开 `gradle/wrapper/gradle-wrapper.properties`，把 `distributionUrl` 那行注释掉，换成文件里已经写好的腾讯镜像那一行，再点 `Sync` |
-| 报 `Android SDK Platform 34 not found` | 没装对应 SDK | 点报错里的 `Install missing SDK package(s)` 蓝色链接，接受许可让它装 |
-| 提示 `Android Gradle Plugin update recommended` | 新版 Studio 的建议 | 点 `Don't remind me for this project` 忽略；真点了升级也能编译 |
-| 代码里中文注释显示成乱码 | 编辑器编码 | 本工程已强制 UTF-8（`gradle.properties` 里配了 `-Dfile.encoding=UTF-8`），若仍乱码：`File → Settings → Editor → File Encodings` 全设 UTF-8 |
-| 提示内存不足 | 默认堆只有 2G | 打开 `gradle.properties`，把 `-Xmx2048m` 改成 `-Xmx4096m` |
-| 想直接用命令行 | 不用开界面 | 在工程根目录执行 `./gradlew assembleDebug`（Windows 用 `gradlew.bat assembleDebug`） |
+长单词难记，是因为它被当成一串没意义的字母。拆成「前缀 + 词干 + 后缀」后，
+要记的东西从 N 个字母变成 2~3 块**有含义**的部件。
+
+`WordBreak.java` 内置三张表：常见复合词（50 个）、前缀（30 个）、后缀（30 个），
+再加约 120 个高频词干释义。实际效果：
+
+| 单词 | 拆解 |
+| --- | --- |
+| unhappy | un（不）+ happy（快乐） |
+| teacher | teach（教）+ er（…的人） |
+| carefully | care（关心）+ ful（充满）+ ly（地） |
+| weekend | week（周）+ end（结束） |
+| computer | comput + er（拆不出词缀就按字母分块） |
+
+首页「🧠 单词记忆方法」里讲了四种方法（拆词法 / 分块法 / 拼读法 / 画面法），
+并有一个「拿我的词现场拆一个」按钮。
+
+**新游戏「✂️ 拆词小工匠」**：屏幕给一个单词，下方把零件打乱，
+按正确顺序点回去。拼对了显示算式 `un + happy = unhappy` 和中文提示，并读整词发音。
 
 ---
 
 ## 四、功能一览
 
-**词库**
-- 人教版 20 册（小学 PEP / 初中新目标 / 高中 2019），共 **6224 词**，带音标与中文释义
-- 内置 24 个趣味词（带小剧场脚本）
-- 可导入自己的词，支持中英对照
-
-**四种导入方式**（`导入我的单词` 页）
-- 📷 拍照：拍下课本/单词表，图片贴在屏幕上方，照着打一遍英文（打的过程本身就是记忆）
-- 🖼️ 相册选图：同上，从相册挑一张
-- 📚 人教版教材：按册 → 按单元 → 勾选导入，自动带中文释义
-- ⌨️ 粘贴/打字：`apple 苹果` 一行一个，空格、逗号、等号、Tab 分隔都认
-
-导入时如果没写中文意思，会自动从 6224 词库里查出来补上，所以英译汉 / 汉译英训练立刻就能用。
-
-**7 款小游戏**
-- 翻翻乐（配对记忆）、听音抢答、字母拼写、语法侦探、打地鼠、英译汉、汉译英
-
-**发音**
-- 系统 TTS，美音 `en-US` / 英音 `en-GB` 一键切换（在「我的」页）
-
-**适配**
-- 一个 APK 同时适配手机和平板：按屏宽动态排布列数（手机 1~4 列，平板 4~10 列），不锁屏幕方向
-
-**记录**
-- 星星、徽章、学习统计全部存在本机（SharedPreferences），不联网
+- **词库**：人教精通版 8 册 + PEP 20 册，共 28 册 7092 词条（内置 JSON，离线）
+- **11 款小游戏**：记忆翻翻乐 / 听音抢答 / 字母拼拼乐 / 语法小侦探 / 单词打地鼠 /
+  英译汉 / 汉译英 / 闪电记忆 / 单词炸弹 / 听写小达人 / 拆词小工匠
+- **发音**：内置离线语音包，美式 / 英式一键切换
+- **导入**：拍照自动识别 / 相册自动识别 / 文件（txt、csv）/ 教材挑选（全选、反选、一键整单元）/ 粘贴
+- **全局通用**：导入一次，所有游戏与训练自动使用这批词
+- **针对性训练**：独立入口，可单独设置训练词汇和训练句子
+- **语法小侦探**：答完显示完整句子并整句朗读
+- **每局词数**：5 / 8 / 10 / 15 / 20 可调，游戏里点状态行就能改
+- **平板 / 手机**：`screenWidthDp >= 600` 自动切 4 列布局
 
 ---
 
-## 五、关于「拍照自动识别文字」
+## 五、自己编译（需要时才用）
 
-v4.0 把自动 OCR 去掉了，原因很实在：
+现成安装包已经给过了，一般不需要自己编。要用 Android Studio 重新出包时：
 
-- 自动识别要靠 Google 的 ML Kit 库，它必须从 `maven.google.com` 下载十几 MB 的模型
-- 国内网络访问 Google 的 Maven 仓库经常超时/失败，Gradle 同步就卡死 —— 这正是你几次拿不到安装包的直接原因
-- 我这边环境也无法真实编译验证，任何「理论上能编过」的依赖，到你电脑上都是一个赌注
+1. 装 Android Studio（免费，不用注册）
+2. Open 选中本文件夹
+3. `Build → Build Bundle(s) / APK(s) → Build APK(s)`
+4. 产物在 `app/build/outputs/apk/debug/app-debug.apk`
 
-所以改成 **「图片贴在屏幕上方 + 照着打一遍」**：
+**注意**：`app/src/main/assets/voice.zip` 有 45 MB，不在 git 里（超过 GitHub 单文件 API 上限），
+构建时由 `.github/workflows/build-apk.yml` 自动从 Release 下载：
 
-- 不需要任何第三方库，工程必定能编过
-- 打一遍单词本身就是最有效的第一次记忆，比纯识别更符合「背单词」的目的
-- 英文打完，中文释义自动从内置 6224 词库带出来，只动手打英文即可
-
-如果以后你确实想要自动识别，在 `app/build.gradle` 的 `dependencies` 里加这一行、
-并把 `ImportActivity` 里识别逻辑接回来即可（届时务必配好国内 maven 镜像）：
-
-```gradle
-implementation 'com.google.mlkit:text-recognition:16.0.1'
+```
+https://github.com/wangli159/wordfun-apk/releases/download/voice-pack-v2/voice.zip
 ```
 
+本地编译前先把该文件下载放到 `app/src/main/assets/voice.zip`，否则 App 能编译但不会发音
+（会自动退回系统 TTS）。
+
 ---
 
-## 六、源码结构
+## 六、构建配置
+
+```gradle
+compileSdk 34          // AGP 8.5.2 不支持 35
+minSdk 24              // Android 7.0+
+targetSdk 34
+versionCode 7
+versionName "5.1"
+abiFilters 'arm64-v8a', 'armeabi-v7a'   // 砍掉模拟器用的 x86 原生库，省 21 MB
+```
+
+**唯一的外部依赖**：`com.google.mlkit:text-recognition:16.0.0`（离线文字识别）。
+它的原生库有 4 种 CPU 架构，靠 `abiFilters` 只保留手机平板在用的两种 ARM。
+
+`androidResources { noCompress 'zip', 'ogg' }` —— 语音包本身就是压缩格式，避免二次压缩浪费时间。
+
+---
+
+## 七、目录
 
 ```
 wordfun-native/
-├─ build-apk-windows.bat      ★ 一键出包（Windows 双击这个）
-├─ build-apk-mac.command      ★ 一键出包（Mac 右键→打开）
-├─ 三步出安装包.txt            最简步骤，卡住时的对照表
-├─ settings.gradle            仓库配置（已内置阿里云镜像，国内同步更快）
-├─ build.gradle               AGP 8.5.2
-├─ gradle.properties          UTF-8 / 内存
-├─ gradlew / gradlew.bat      命令行编译入口
-└─ app/
-   ├─ build.gradle            零第三方依赖
-   └─ src/main/
-      ├─ AndroidManifest.xml
-      ├─ java/com/wordfun/app/
-      │   ├─ MainActivity.java     首页 / 词库 / 小剧场 / 训练入口 / 我的
-      │   ├─ GameActivity.java     7 款游戏
-      │   ├─ ImportActivity.java   拍照 / 相册 / 粘贴 / 教材导入
-      │   ├─ WordRepo.java         词库与释义检索
-      │   ├─ WordData.java         趣味词、剧场脚本、语法题
-      │   ├─ AppStore.java         本地进度
-      │   ├─ GameWord.java / Ui.java
-      ├─ assets/textbooks/         人教版 20 册 JSON（6224 词）
-      └─ res/                      图标、主题、字符串
+├─ app/src/main/java/com/wordfun/app/
+│   ├─ MainActivity.java    首页 / 词库 / 小剧场 / 我的 / 记忆方法
+│   ├─ GameActivity.java    11 款小游戏
+│   ├─ ImportActivity.java  拍照/相册 OCR、文件、教材、粘贴 导入
+│   ├─ TrainActivity.java   针对性训练独立入口
+│   ├─ Speaker.java         三级发音策略
+│   ├─ VoicePack.java       内置语音包解压与播放
+│   ├─ WordBreak.java       拆词记忆法
+│   ├─ WordRepo.java        词库加载与导入
+│   ├─ WordData.java        内置词 语法题 游戏定义
+│   ├─ Ui.java              控件工具
+│   ├─ AppStore.java        SharedPreferences 封装
+│   └─ GameWord.java        统一词条结构
+├─ app/src/main/assets/
+│   ├─ textbooks/*.json     精通版 8 册 + PEP 20 册词库
+│   └─ voice.zip            离线语音包（构建时外挂，见上）
+└─ tools/gen_voice.py       语音包生成脚本
 ```
-
-技术参数：`minSdk 24`（Android 7.0 起）、`compileSdk / targetSdk 34`、Java 17、AGP 8.5.2 + Gradle 8.7。
 
 ---
 
-## 七、说明
+## 八、语音包怎么重新生成
 
-- 发音使用系统 TextToSpeech，设备需装有英语语音包（多数国产手机自带，设置 → 语音合成 里可补装）
-- 词库整理自开源项目 `cyforkk/pep-english-words`（原始来源 `lilinji/English` 人教版词表），教材著作权归原权利人所有，仅供学习使用
-- 生成的 APK 为 debug 签名，自己家用、给班级用都没问题；若要上应用商店，需要自己做正式签名
+改了词库或想换音色时：
+
+```bash
+pip install edge-tts
+VOICE_ACCENT=us python tools/gen_voice.py    # 美式 en-US-AriaNeural
+VOICE_ACCENT=gb python tools/gen_voice.py    # 英式 en-GB-SoniaNeural
+```
+
+脚本会从教材 JSON、`WordData.java` 自动收集全部文本，合成后转 opus（24 kbps）并打包。
+GitHub Actions 里由 `.github/workflows/gen-voice.yml` 双音色并行执行，约 10 分钟。
