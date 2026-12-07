@@ -781,7 +781,8 @@ public class GameActivity extends Activity {
         if (round > total || lives <= 0) { finishGame(correct, total); return; }
         whackLocked = false;
         whackUp.clear();
-        List<GameWord> three = pickWords(3);
+        List<GameWord> three = pickDistinct(3);          // 意思互不相同，中文才不会撞车
+        if (three.size() < 2) three = pickWords(3);
         if (three.isEmpty()) { finishGame(correct, round - 1); return; }
         whackTarget = three.get(0);
         whackChoices = new ArrayList<>(three);
