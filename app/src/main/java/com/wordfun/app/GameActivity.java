@@ -611,6 +611,14 @@ public class GameActivity extends Activity {
         return s.replaceAll("\\s+", " ").trim();
     }
 
+    /** 延迟朗读整句：整句念不出来时，至少把答案那个词念出来，绝不留静音。 */
+    private void readSentence(String full, String keyWord) {
+        Speaker sp = Speaker.get(this);
+        String say = sp.canSpeak(full) ? full
+                : (keyWord != null && sp.canSpeak(keyWord) ? keyWord : full);
+        sayLater(say, 700);
+    }
+
     private void answerGrammar(int i, List<Button> bs) {
         if (answered) return;
         answered = true;
@@ -629,7 +637,7 @@ public class GameActivity extends Activity {
         }
         // 公布答案时把整句从头读一遍，加深一遍记忆。
         // 句子没录过整句音频时会用「短语 + 单词」拼接朗读，所以不会再出现静音。
-        sayLater(full, 700);
+        readSentence(full, gq.options[gq.answer]);
         // 停留时间按句子长短给足，长的句子也能读完再进下一题
         long stay = Math.min(13000L, 3600L + full.length() * 110L);
         later(() -> { round++; nextGrammar(); }, stay);
