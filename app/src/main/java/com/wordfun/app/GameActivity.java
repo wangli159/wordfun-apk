@@ -1235,6 +1235,7 @@ public class GameActivity extends Activity {
     /** 这一轮可拆的词排成的队列：带词缀的先来，其余按字母分块的随后，一轮内不重复。 */
     private final List<GameWord> splitQueue = new ArrayList<>();
     private int splitAt = 0, splitSkipped = 0;
+    private boolean splitFromBackup = false;
     private String lastSplitWord = "";
 
     private void setupSplit() {
@@ -1253,6 +1254,7 @@ public class GameActivity extends Activity {
     private void buildSplitQueue() {
         splitQueue.clear();
         splitSkipped = 0;
+        splitFromBackup = false;
         lastSplitWord = "";
         List<GameWord> affix = new ArrayList<>(), chunk = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -1262,9 +1264,13 @@ public class GameActivity extends Activity {
             if (en.isEmpty() || !seen.add(en.toLowerCase())) continue;
             // 只有单个英文单词能拆：短语（stand up）、带标点的（Good morning!）和
             // 不到 4 个字母的（cat / bag / pen）拆出来是乱码块，交给「字母拼拼乐」
-            if (!en.matches("[A-Za-z]+") || en.length() < 4
-                    || WordBreak.parts(en).size() < 2) { splitSkipped++; continue; }
-            if (WordBreak.hasAffix(en)) affix.add(w); else chunk.add(w);
+            if (!en.matches("[A-Za-z]+") || en.length() < 4) { splitSkipped++; continue; }
+            List<WordBreak.Part> ps = WordBreak.parts(en);   // 只拆一次，省一半开销
+            if (ps.size() < 2) { splitSkipped++; continue; }
+            boolean meaningful = false;
+            for (WordBreak.Part part : ps)
+                if (part.note != null && !part.note.isEmpty()) { meaningful = true; break; }
+            if (meaningful) affix.add(w); else chunk.add(w);
         }
         Collections.shuffle(affix, RND);
         Collections.shuffle(chunk, RND);
@@ -1284,6 +1290,7 @@ public class GameActivity extends Activity {
             Collections.shuffle(backup, RND);
             splitQueue.addAll(backup);
             splitSkipped = pool.size();
+            splitFromBackup = true;
         }
     }
 
@@ -1325,7 +1332,10 @@ public class GameActivity extends Activity {
         if (!WordBreak.hasAffix(word)) {
             c.addView(Ui.text(this, "（这个词没有前缀后缀，按字母分块拼，重点记拼写顺序）", 11, MUTED));
         }
-        if (splitSkipped > 0) {
+        if (splitFromBackup) {
+            c.addView(Ui.text(this, "（你选的这批词都拆不动：太短或是短语，先用教材里的长词带你练；"
+                    + "想练自己的词就往词库多选几个长一点的）", 11, CORAL));
+        } else if (splitSkipped > 0) {
             c.addView(Ui.text(this, "（本批词里有 " + splitSkipped
                     + " 个太短或带空格标点、拆不动，已自动跳过；这类短词去「字母拼拼乐」练）", 11, MUTED));
         }
