@@ -40,11 +40,12 @@ public class MoleView extends View {
     private float rise = 0f;      // 0 = 藏洞里，1 = 完全冒出来
     private float phase = 0f;     // 待机摇摆 / 眨眼相位
     private float hammer = 0f;    // 锤子挥动进度 0..1
+    private float pulse = 0f;     // 揭晓英文时的弹字进度 0..1
     private int state = NORMAL;
     private boolean blink = false;
     private boolean showing = false;
 
-    private ValueAnimator riseAnim, hammerAnim, badAnim;
+    private ValueAnimator riseAnim, hammerAnim, badAnim, revealAnim;
     private final Runnable loop = new Runnable() {
         @Override public void run() {
             if (!showing) return;
@@ -64,6 +65,18 @@ public class MoleView extends View {
     }
 
     public void setLabel(String s) { label = s == null ? "" : s.trim(); invalidate(); }
+
+    /** 敲中 / 敲错后揭晓英文：把肚皮上的中文换成英文单词，并弹一下。 */
+    public void reveal(String en) {
+        if (en == null || en.trim().isEmpty()) return;
+        label = en.trim();
+        cancel(revealAnim);
+        revealAnim = ValueAnimator.ofFloat(1f, 0f);
+        revealAnim.setDuration(460);
+        revealAnim.addUpdateListener(a -> { pulse = (Float) a.getAnimatedValue(); invalidate(); });
+        revealAnim.start();
+        postAnimationLoop();
+    }
 
     public boolean isUp() { return rise > 0.05f; }
 
@@ -108,22 +121,12 @@ public class MoleView extends View {
         postAnimationLoop();
     }
 
-    /** 敲中：变绿 + 往上一跳 + 挥锤 + 淡出。 */
+    /** 敲中：变绿 + 挥锤，地鼠留在洞里把揭晓的英文显示清楚。 */
     public void hitOk() {
         showing = true;
         state = RIGHT;
         cancel(riseAnim);
         swingHammer();
-        riseAnim = ValueAnimator.ofFloat(rise, 1.35f);
-        riseAnim.setDuration(420);
-        riseAnim.setInterpolator(new OvershootInterpolator(1.6f));
-        riseAnim.addUpdateListener(a -> {
-            rise = (Float) a.getAnimatedValue();
-            float f = a.getAnimatedFraction();
-            setAlpha(1f - f * f);
-            invalidate();
-        });
-        riseAnim.start();
         postAnimationLoop();
     }
 
@@ -168,7 +171,7 @@ public class MoleView extends View {
 
     @Override protected void onDetachedFromWindow() {
         removeCallbacks(loop);
-        cancel(riseAnim); cancel(hammerAnim); cancel(badAnim);
+        cancel(riseAnim); cancel(hammerAnim); cancel(badAnim); cancel(revealAnim);
         super.onDetachedFromWindow();
     }
 
@@ -290,33 +293,69 @@ public class MoleView extends View {
 
     private void drawWord(Canvas c, float cx, float top, float bw, float bh) {
         if (label.isEmpty()) return;
-        float maxW = bw * 0.58f;
-        float size = bh * 0.215f;
-        String[] lines = new String[]{label};
-        for (int k = 0; k < 30; k++) {
-            tp.setTextSize(size);
-            lines = split(label, maxW);
-            float widest = 0f;
-            for (String L : lines) widest = Math.max(widest, tp.measureText(L));
-            if (widest <= maxW || size <= bh * 0.085f) break;
-            size *= 0.93f;
+        boolean cn = isCjk(label);
+        float maxW = bw * (cn ? 0.62f : 0.58f);
+        float start = bh * (cn ? 0.245f : 0.215f);
+        float minSingle = bh * (cn ? 0.135f : 0.170f);   // 单行缩到这个字号还放不下，才拆两行
+
+        // 先算「一行写完要多大」
+        float s1 = start;
+        tp.setTextSize(s1);
+        for (int k = 0; k < 30 && tp.measureText(label) > maxW && s1 > bh * 0.06f; k++) {
+            s1 *= 0.93f;
+            tp.setTextSize(s1);
         }
+        String[] lines;
+        float size;
+        if (tp.measureText(label) <= maxW && s1 >= minSingle) {
+            lines = new String[]{label};
+            size = s1;
+        } else {
+            size = start;
+            lines = new String[]{label};
+            for (int k = 0; k < 30; k++) {
+                tp.setTextSize(size);
+                lines = split(label, maxW);
+                float widest = 0f;
+                for (String L : lines) widest = Math.max(widest, tp.measureText(L));
+                if (widest <= maxW || size <= bh * 0.080f) break;
+                size *= 0.93f;
+            }
+            if (lines.length == 1) size = Math.min(size, s1);
+        }
+
+        tp.setTextSize(size);
         tp.setColor(state == RIGHT ? 0xFF13603A : state == WRONG ? 0xFF7A1D18 : TEXT);
         float lh = size * 1.10f;
         float cy = top + bh * 0.705f;
         float y = cy - (lines.length - 1) * lh / 2f + size * 0.35f;
+        c.save();
+        if (pulse > 0.01f) {            // 揭晓英文时弹一下，让变化看得出来
+            float s = 1f + 0.22f * pulse;
+            c.scale(s, s, cx, cy);
+        }
         for (String L : lines) {
             c.drawText(L, cx, y, tp);
             y += lh;
         }
+        c.restore();
+    }
+
+    private static boolean isCjk(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch >= 0x4E00 && ch <= 0x9FFF) return true;
+        }
+        return false;
     }
 
     /** 太长就拆两行：两行宽度尽量接近，且每行至少两个字母。 */
     private String[] split(String s, float maxW) {
         if (tp.measureText(s) <= maxW) return new String[]{s};
         int n = s.length(), best = -1;
+        int side = isCjk(s) ? 1 : 2;   // 中文一个字就能断，英文至少留两个字母
         float bestScore = Float.MAX_VALUE;
-        for (int i = 2; i <= n - 2; i++) {
+        for (int i = side; i <= n - side; i++) {
             float wa = tp.measureText(s.substring(0, i));
             float wb = tp.measureText(s.substring(i));
             if (wa <= maxW && wb <= maxW) {

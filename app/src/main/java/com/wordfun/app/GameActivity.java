@@ -772,15 +772,17 @@ public class GameActivity extends Activity {
         whackTarget = three.get(0);
         whackChoices = new ArrayList<>(three);
         Collections.shuffle(whackChoices, RND);
-        setStatus("第 " + round + "/" + total + " 回合 · 敲中 “" + whackTarget.word + "”"
+        setStatus("第 " + round + "/" + total + " 回合 · 找出 “" + whackTarget.word + "” 的意思"
                 + repeat(" ❤️", Math.max(0, lives)));
 
         LinearLayout c = qcard();
-        TextView tgt = Ui.text(this, "🥊 敲中：" + whackTarget.word, 30, CORAL);
+        TextView tgt = Ui.text(this, whackTarget.word, 32, CORAL);
         tgt.setTypeface(null, Typeface.BOLD);
+        tgt.setOnClickListener(v -> say(whackTarget.word));
         c.addView(tgt);
-        c.addView(Ui.text(this, whackTarget.meaning == null ? "" : whackTarget.meaning, 17, INK));
-        c.addView(Ui.text(this, "地鼠从洞里钻出来时，敲中写着目标词的那只！", 14, MUTED));
+        TextView tip = Ui.text(this, "🔊 点单词听读音 · 地鼠肚皮上是中文意思，敲中对应它的那只", 14, MUTED);
+        tip.setOnClickListener(v -> say(whackTarget.word));
+        c.addView(tip);
 
         int cols = Math.min(3, Math.max(1, whackChoices.size()));
         whackCells.clear();
@@ -796,8 +798,9 @@ public class GameActivity extends Activity {
                 cell.setClipChildren(true);
 
                 // 地鼠全部用 Canvas 自绘：土堆 + 洞口 + 冒出来的地鼠（不依赖 emoji 字体）
+                // 敲之前肚皮上只显示中文意思，敲中/敲错后才揭晓英文
                 MoleView mole = new MoleView(this);
-                mole.setLabel(whackChoices.get(j).word);
+                mole.setLabel(shortMeaning(whackChoices.get(j)));
                 cell.addView(mole, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -828,6 +831,22 @@ public class GameActivity extends Activity {
             whackUp.add(i);
             whackMoles.get(i).popUp(k * 90L);
         }
+    }
+
+    /** 地道鼠肚皮上的中文要短：去掉括号注释、只取第一个义项，避免字被压得太小。 */
+    private String shortMeaning(GameWord w) {
+        String s = w.meaning == null ? "" : w.meaning.trim();
+        if (s.isEmpty()) return w.word;
+        String bare = s.replaceAll("[（(][^）)]*[）)]", "").trim();
+        if (!bare.isEmpty()) s = bare;
+        int cut = s.length();
+        for (String sep : new String[]{"；", ";", "，", ",", "、", "/", "|"}) {
+            int p = s.indexOf(sep);
+            if (p > 0 && p < cut) cut = p;
+        }
+        String out = s.substring(0, cut).trim();
+        if (out.isEmpty()) out = w.meaning == null ? w.word : w.meaning.trim();
+        return out.length() > 8 ? out.substring(0, 8) + "…" : out;
     }
 
     private void startWhackTick() {
@@ -873,10 +892,14 @@ public class GameActivity extends Activity {
         stopWhackTick();
         GameWord w = whackChoices.get(i);
         MoleView mole = whackMoles.get(i);
+        // 敲完才揭晓英文：先给被敲的这只换字，再把其他冒头的也揭晓，方便对照
+        mole.reveal(w.word);
+        for (int k : new ArrayList<>(whackUp))
+            if (k != i && k < whackMoles.size()) whackMoles.get(k).reveal(whackChoices.get(k).word);
         if (w.word.equalsIgnoreCase(whackTarget.word)) {
             correct++;
             Fx.get(this).ok();
-            setStatus("✅ 咚！敲中啦：" + w.word
+            setStatus("✅ 咚！" + w.word
                     + (w.meaning == null || w.meaning.isEmpty() ? "" : " = " + w.meaning));
             say(w.word);
             swingHammer(i, true);
@@ -884,7 +907,8 @@ public class GameActivity extends Activity {
         } else {
             lives--;
             Fx.get(this).no();
-            setStatus("❌ 敲错啦！应该敲 “" + whackTarget.word + "” · 还剩 " + Math.max(0, lives) + " 条命");
+            setStatus("❌ 敲错啦：“" + w.word + "” 是「" + (w.meaning == null ? "" : w.meaning)
+                    + "」，应该敲 “" + whackTarget.word + "” · 还剩 " + Math.max(0, lives) + " 条命");
             say(whackTarget.word);
             swingHammer(i, false);
             mole.hitBad();
