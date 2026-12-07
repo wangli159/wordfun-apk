@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 词库仓库：人教精通版 8 册 + PEP 小学/初中/高中 20 册 + 内置趣味词 + 用户导入词。 */
+/** 词库仓库：人教精通版小学 8 册 + 人教版初中/高中 + 托福 + 内置趣味词 + 用户导入词。 */
 public final class WordRepo {
 
     public static final class Book {

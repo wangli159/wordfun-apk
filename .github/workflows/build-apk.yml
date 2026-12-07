@@ -37,6 +37,13 @@ jobs:
               "https://github.com/${{ github.repository }}/releases/download/voice-pack-v4/voice3.zip" \
               || rm -f app/src/main/assets/voice3.zip
           fi
+          # 短语拼接包（功能词 + 句子骨架 "it is an" 之类）：运行时拼接朗读用
+          if [ ! -s app/src/main/assets/voice4.zip ]; then
+            echo "尝试下载短语拼接语音包 voice4.zip ..."
+            curl -sSL --retry 3 -f -o app/src/main/assets/voice4.zip \
+              "https://github.com/${{ github.repository }}/releases/download/voice-pack-v5/voice4.zip" \
+              || rm -f app/src/main/assets/voice4.zip
+          fi
           ls -lh app/src/main/assets/voice*.zip
 
       - name: 设置 JDK 17

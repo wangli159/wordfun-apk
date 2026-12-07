@@ -25,10 +25,14 @@ import java.util.zip.ZipInputStream;
  */
 public final class VoicePack {
 
-    /** 主包（教材词 + 内置词 + 句子）+ 托福补丁包 + 课文句子包，全部解压到同一目录。 */
-    private static final String[] ASSETS = {"voice.zip", "voice2.zip", "voice3.zip"};
+    /**
+     * 主包（教材词 + 内置词 + 句子）+ 托福补丁包 + 课文句子包 + 短语拼接包，
+     * 全部解压到同一目录。voice4 里是「it is an」这类句子骨架和功能词，
+     * 让运行时拼出来的句子也能逐段念出来。
+     */
+    private static final String[] ASSETS = {"voice.zip", "voice2.zip", "voice3.zip", "voice4.zip"};
     private static final String PREFS = "voice_pack";
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     private static VoicePack instance;
 
@@ -55,11 +59,22 @@ public final class VoicePack {
         return text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
     }
 
-    /** CRC32 十六进制 + 音色前缀 + .ogg。必须在打包端与运行端保持同一套算法。 */
-    private static String fileName(String text, int accent) {
+    /** CRC32 十六进制 + 音色前缀（不含扩展名）。必须在打包端与运行端保持同一套算法。 */
+    private static String stem(String text, int accent) {
         CRC32 crc = new CRC32();
         crc.update(key(text).getBytes(Charset.forName("UTF-8")));
-        return String.format(Locale.US, "%s_%08x.ogg", accent == 1 ? "gb" : "us", crc.getValue());
+        return String.format(Locale.US, "%s_%08x", accent == 1 ? "gb" : "us", crc.getValue());
+    }
+
+    /** 兼容两种扩展名：主包是 .ogg（opus），短语包是 .mp3。 */
+    private File track(String text, int accent) {
+        if (text == null || text.trim().isEmpty()) return null;
+        String base = stem(text, accent);
+        File f = new File(dir, base + ".ogg");
+        if (f.isFile() && f.length() >= 100) return f;
+        f = new File(dir, base + ".mp3");
+        if (f.isFile() && f.length() >= 100) return f;
+        return null;
     }
 
     /* ------------------------------------------------------------ 解压 */
@@ -132,20 +147,26 @@ public final class VoicePack {
 
     /** 语音包里是否有这段文本的音频（只看指定音色）。 */
     public boolean has(String text, int accent) {
-        if (!ready || text == null || text.trim().isEmpty()) return false;
-        return new File(dir, fileName(text, accent)).isFile();
+        if (!ready) return false;
+        return track(text, accent) != null;
     }
 
     /** 播放内置音频：先找当前音色，再退另一个音色；都没有或未解压完返回 false。 */
     public boolean play(String text, int accent) {
-        if (playOne(text, accent)) return true;
+        return playDuration(text, accent) >= 0;
+    }
+
+    /** 播放并返回这段音频的时长（毫秒），没有音频返回 -1。逐段拼接朗读要用到时长。 */
+    public int playDuration(String text, int accent) {
+        int d = playOne(text, accent);
+        if (d >= 0) return d;
         return playOne(text, accent == 1 ? 0 : 1);
     }
 
-    private boolean playOne(String text, int accent) {
-        if (!ready || text == null || text.trim().isEmpty()) return false;
-        File f = new File(dir, fileName(text, accent));
-        if (!f.isFile() || f.length() < 100) return false;
+    private int playOne(String text, int accent) {
+        if (!ready) return -1;
+        File f = track(text, accent);
+        if (f == null) return -1;
         try {
             if (player == null) {
                 player = new MediaPlayer();
@@ -157,10 +178,11 @@ public final class VoicePack {
             player.reset();
             player.setDataSource(f.getAbsolutePath());
             player.prepare();
+            int d = player.getDuration();
             player.start();
-            return true;
+            return Math.max(1, d);
         } catch (Throwable t) {
-            return false;
+            return -1;
         }
     }
 

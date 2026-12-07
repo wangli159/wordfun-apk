@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
             case 0: showHome(); break;
             case 1: showLibrary(); break;
             case 2: showGames(); break;
-            case 3: showSkit(WordRepo.get(this).builtin().get(0)); break;
+            case 3: showTheater(); break;
             case 4: showProfile(); break;
         }
     }
@@ -115,8 +115,8 @@ public class MainActivity extends Activity {
                 return "我的导入词（" + WordRepo.get(this).custom().size() + " 个）";
             case "builtin": return "趣味内置词";
             case "all": return "全部教材词";
-            case "jingtong": return "小学 人教精通版";
-            case "primary": return "小学 PEP";
+            case "jingtong":
+            case "primary": return "小学 人教精通版（8 册）";
             case "junior": return "初中新目标";
             case "senior": return "高中 2019";
             case "toefl": return "托福核心词汇";
@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
         TextView h = Ui.text(this, "快乐学，玩着就记住啦！", isTablet() ? 26 : 22, WHITE);
         h.setGravity(Gravity.LEFT); h.setTypeface(null, Typeface.BOLD);
         hero.addView(h);
-        TextView sub = Ui.text(this, "教材 + 托福 1 万词 · 11 款小游戏 · 内置离线发音", 12, WHITE);
+        TextView sub = Ui.text(this, "教材 + 托福 1 万词 · 13 款小游戏 · 内置离线发音", 12, WHITE);
         sub.setGravity(Gravity.LEFT);
         hero.addView(sub);
         Button start = Ui.button(this, "开始背单词 →", WHITE, CORAL, 14);
@@ -229,14 +229,11 @@ public class MainActivity extends Activity {
         content.addView(trCard);
         content.addView(section("🎮 玩游戏记单词", v -> showGames()));
         content.addView(gameGrid());
-        content.addView(section("🎬 搞笑单词小剧场", v -> showSkit(WordRepo.get(this).builtin().get(0))));
+        content.addView(section("🎬 搞笑单词小剧场", v -> showTheater()));
         LinearLayout banner = card(WHITE);
         banner.addView(Ui.text(this, "🎬 跟着小演员，笑出单词读音", 14, INK));
-        banner.addView(Ui.text(this, "点这里随机开场", 11, MUTED));
-        banner.setOnClickListener(v -> {
-            List<GameWord> tb = WordRepo.get(this).allTextbook();
-            showSkit(tb.isEmpty() ? WordRepo.get(this).builtin().get(0) : tb.get(0));
-        });
+        banner.addView(Ui.text(this, "按单元挑一段：比如三年级上 Unit 1~3 连着演", 11, MUTED));
+        banner.setOnClickListener(v -> showTheater());
         content.addView(banner);
 
         content.addView(section("🧠 单词记忆方法", v -> showTrick()));
@@ -307,10 +304,7 @@ public class MainActivity extends Activity {
                 "banana：剥开香蕉「啵—那—那」；大象鼻子把蚂蚁吹飞。\n"
                 + "给单词配一个夸张画面，回忆时画面会把她带回来。", 13, INK));
         Button g4 = Ui.button(this, "去看搞笑小剧场 →", 0xFFE4F9F7, INK, 14);
-        g4.setOnClickListener(v -> {
-            List<GameWord> tb = WordRepo.get(this).allTextbook();
-            showSkit(tb.isEmpty() ? WordRepo.get(this).builtin().get(0) : tb.get(0));
-        });
+        g4.setOnClickListener(v -> showTheater());
         d.addView(g4);
         page.addView(d);
 
@@ -428,7 +422,7 @@ public class MainActivity extends Activity {
         goLesson.setOnClickListener(v -> startActivity(new Intent(this, LessonActivity.class)));
         content.addView(goLesson);
 
-        String[] stages = {"全部学段", "小学 PEP", "初中 新目标", "高中 2019", "托福 TOEFL"};
+        String[] stages = {"全部学段", "小学 精通版", "初中 新目标", "高中 2019", "托福 TOEFL"};
         final String[] ids = {"all", "primary", "junior", "senior", "toefl"};
         int span = columns() == 4 ? 4 : 2;
         for (int i = 0; i < stages.length; i += span) {
@@ -559,10 +553,9 @@ public class MainActivity extends Activity {
     /** 切换训练词库；导入的单词默认就是训练词库，一般不需要来这里改。 */
     private void pickSource() {
         String cur = AppStore.trainSource(this);
-        String[] names = {"我的导入词", "趣味内置词", "全部教材词", "小学 人教精通版",
-                "小学 PEP", "初中新目标", "高中 2019", "托福词汇"};
-        final String[] ids = {"custom", "builtin", "all", "jingtong", "primary", "junior", "senior",
-                "toefl"};
+        String[] names = {"我的导入词", "趣味内置词", "全部教材词", "小学 人教精通版（8 册）",
+                "初中新目标", "高中 2019", "托福词汇"};
+        final String[] ids = {"custom", "builtin", "all", "jingtong", "junior", "senior", "toefl"};
         int checked = 0;
         for (int i = 0; i < ids.length; i++) if (ids[i].equals(cur)) checked = i;
         new AlertDialog.Builder(this)
@@ -583,8 +576,112 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
+    /* ---------------- 小剧场：选册 + 单元范围（像刷短剧一样一个接一个） ---------------- */
+    /** 当前在演的训练队列；为空表示单独看一个词。 */
+    private List<GameWord> theaterQueue;
+    private int theaterAt = 0;
+    private Runnable advanceTick;
+
+    private void showTheater() {
+        stopSkit();
+        theaterQueue = null;
+        theaterAt = 0;
+        LinearLayout page = Ui.col(this);
+        page.addView(Ui.text(this, "🎬 单词小剧场", 19, INK));
+        page.addView(Ui.text(this, "挑一个单元或一段范围（比如三年级上 Unit 1~3），"
+                + "演完一个自动接下一个，像刷短剧", 12, MUTED));
+        screen(page, 3);
+
+        LinearLayout rndCard = card(0xFFFFF6E0);
+        rndCard.addView(Ui.text(this, "🎲 随机来一段", 14, INK));
+        rndCard.addView(Ui.text(this, "从当前训练词库里抽一个词，立刻开演", 11, MUTED));
+        rndCard.setOnClickListener(v -> {
+            List<GameWord> tb = WordRepo.get(this).wordsFor(AppStore.trainSource(this));
+            if (tb.isEmpty()) tb = WordRepo.get(this).builtin();
+            showSkit(tb.get(new java.util.Random().nextInt(tb.size())));
+        });
+        content.addView(rndCard);
+
+        content.addView(section("📚 按课本单元训练", null));
+        for (WordRepo.Book b : WordRepo.get(this).books()) {
+            if ("toefl".equals(b.stage)) continue;      // 托福没有课文单元
+            LinearLayout r = card(WHITE);
+            LinearLayout inner = Ui.row(this);
+            TextView t = Ui.text(this, b.title, 14, INK);
+            t.setGravity(Gravity.LEFT);
+            inner.addView(t, Ui.lp(0, Ui.dp(this, 46), 1));
+            inner.addView(Ui.text(this, b.unitTitles.size() + " 单元 ›", 11, MUTED),
+                    Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 46), 0));
+            final WordRepo.Book bb = b;
+            r.setOnClickListener(v -> pickStartUnit(bb));
+            r.addView(inner);
+            content.addView(r);
+        }
+    }
+
+    private void pickStartUnit(final WordRepo.Book b) {
+        int n = b.unitTitles.size();
+        if (n == 0) { toast("这册没有单元数据"); return; }
+        String[] items = new String[n];
+        for (int i = 0; i < n; i++) {
+            List<GameWord> ws = b.units.get(b.unitTitles.get(i));
+            items[i] = b.unitTitles.get(i) + "  ·  " + (ws == null ? 0 : ws.size()) + " 词";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(b.title + " · 从哪个单元开始？")
+                .setItems(items, (d, which) -> pickEndUnit(b, which))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    /** 选结束单元：只练这一个，或连着练到后面某个单元。 */
+    private void pickEndUnit(final WordRepo.Book b, final int start) {
+        int n = b.unitTitles.size();
+        List<String> labels = new java.util.ArrayList<>();
+        List<Integer> ends = new java.util.ArrayList<>();
+        for (int e = start; e < n; e++) {
+            int words = 0;
+            for (int i = start; i <= e; i++) {
+                List<GameWord> ws = b.units.get(b.unitTitles.get(i));
+                if (ws != null) words += ws.size();
+            }
+            labels.add(e == start
+                    ? "只练 " + b.unitTitles.get(start) + "（" + words + " 词）"
+                    : b.unitTitles.get(start) + " ~ " + b.unitTitles.get(e) + "（" + words + " 词）");
+            ends.add(e);
+        }
+        if (labels.size() <= 1) { startTheater(b, start, ends.get(0)); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("练到哪个单元结束？")
+                .setItems(labels.toArray(new String[0]),
+                        (d, which) -> startTheater(b, start, ends.get(which)))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void startTheater(WordRepo.Book b, int from, int to) {
+        List<GameWord> q = new java.util.ArrayList<>();
+        for (int i = from; i <= to; i++) {
+            List<GameWord> ws = b.units.get(b.unitTitles.get(i));
+            if (ws != null) q.addAll(ws);
+        }
+        if (q.isEmpty()) { toast("这个范围里没有单词"); return; }
+        theaterQueue = q;
+        theaterAt = 0;
+        toast(b.title + " · " + b.unitTitles.get(from)
+                + (to == from ? "" : " ~ " + b.unitTitles.get(to))
+                + "，共 " + q.size() + " 个词");
+        showSkitPage(q.get(0));
+    }
+
     /* ---------------- 小剧场（动画角色 + 真人发音） ---------------- */
     private void showSkit(GameWord w) {
+        theaterQueue = null;
+        theaterAt = 0;
+        showSkitPage(w);
+    }
+
+    private void showSkitPage(GameWord w) {
         stopSkit();
         AppStore.markLearned(this, w.word);
         if (w.skit == null) w.skit = autoSkit(w);
@@ -592,9 +689,13 @@ public class MainActivity extends Activity {
 
         LinearLayout page = Ui.col(this);
         LinearLayout head = Ui.row(this);
-        head.addView(back("‹", v -> showLibrary()), Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36), 0));
+        head.addView(back("‹", v -> { if (theaterQueue != null) showTheater(); else showLibrary(); }),
+                Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36), 0));
         head.addView(Ui.text(this, "单词小剧场", 18, INK), Ui.lp(0, Ui.dp(this, 36), 1));
-        head.addView(Ui.text(this, w.bookTitle == null ? "" : w.bookTitle, 10, MUTED),
+        String tail = theaterQueue == null
+                ? (w.bookTitle == null ? "" : w.bookTitle)
+                : (theaterAt + 1) + "/" + theaterQueue.size();
+        head.addView(Ui.text(this, tail, 10, MUTED),
                 Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 36), 0));
         page.addView(head);
         screen(page, 3);
@@ -667,6 +768,11 @@ public class MainActivity extends Activity {
                 Ui.dp(this, 118), Ui.dp(this, 44)));
         prev.setOnClickListener(v -> {
             stopSkit();
+            if (theaterQueue != null && !theaterQueue.isEmpty()) {   // 训练队列里换上一个词
+                theaterAt = (theaterAt - 1 + theaterQueue.size()) % theaterQueue.size();
+                showSkitPage(theaterQueue.get(theaterAt));
+                return;
+            }
             scene = (scene - 1 + w.skit.length) % w.skit.length;
             playScene(actor, line, sfx, ep, deco, w);
             refreshDots.run();
@@ -674,6 +780,11 @@ public class MainActivity extends Activity {
         });
         next.setOnClickListener(v -> {
             stopSkit();
+            if (theaterQueue != null && !theaterQueue.isEmpty()) {   // 队列里换下一个词
+                theaterAt = (theaterAt + 1) % theaterQueue.size();
+                showSkitPage(theaterQueue.get(theaterAt));
+                return;
+            }
             scene = (scene + 1) % w.skit.length;
             playScene(actor, line, sfx, ep, deco, w);
             refreshDots.run();
@@ -737,8 +848,14 @@ public class MainActivity extends Activity {
             info.addView(f);
         }
 
-        Button more = Ui.button(this, "🎲 换一个词接着看", 0xFFF0E9FF, INK, 14);
+        Button more = Ui.button(this, theaterQueue == null ? "🎲 换一个词接着看" : "▶ 这一段看完，下一个词",
+                0xFFF0E9FF, INK, 14);
         more.setOnClickListener(v -> {
+            if (theaterQueue != null && !theaterQueue.isEmpty()) {
+                theaterAt = (theaterAt + 1) % theaterQueue.size();
+                showSkitPage(theaterQueue.get(theaterAt));
+                return;
+            }
             List<GameWord> tb = WordRepo.get(this).allTextbook();
             GameWord pick = tb.isEmpty() ? WordRepo.get(this).builtin().get(0)
                     : tb.get(new java.util.Random().nextInt(tb.size()));
@@ -795,15 +912,34 @@ public class MainActivity extends Activity {
     }
 
     private String[][] autoSkit(GameWord w) {
-        String m = w.meaning == null ? "" : w.meaning;
+        String en = w.word == null ? "" : w.word;
+        String zh = w.meaning == null ? "" : w.meaning.trim();
+        String core = WordRepo.get(this).coreMeaning(zh);
+        if (core == null || core.isEmpty()) core = zh;
+        // 形容词用「表情 + 照片」的梗，其他（名词/动词）用「登场 + 念三遍打结」的梗
+        if (core.endsWith("的")) {
+            return new String[][]{
+                    {"🎬🎭", "第 1 幕：今天的主角心情是 “" + en + "”！"},
+                    {"🪞😲", "小明照镜子：我看起来好" + core + "啊！"},
+                    {"📸🤣", "同学：咔嚓！这张照片也太" + core + "了吧！"},
+                    {"✅🎉", en + " = " + core + "，边说边做表情，记得最牢！"}
+            };
+        }
         return new String[][]{
-                {"🎤📢", "老师：同学们，跟我念——" + w.word + "！"},
-                {"😄🔊", "大声读三遍：" + w.word + "、" + w.word + "、" + w.word + "！"},
-                {"✅🌟", w.word + " = " + m + "，记住啦！"}
+                {"🎬🎪", "第 1 幕：主角 “" + en + "” 闪亮登场！"},
+                {"🤔👉", "小明：这词啥意思？老师：就是「" + core + "」！"},
+                {"🤣💥", "小明：" + en + "、" + en + "、" + en + "——三遍念完，舌头打结啦！"},
+                {"✅🎉", en + " = " + core + "，这下忘不掉了吧？"}
         };
     }
 
+    /** 训练队列里往前/往后翻一个词；不在队列里就按当前词库顺序找。 */
     private void shiftSkit(GameWord w, int step) {
+        if (theaterQueue != null && !theaterQueue.isEmpty()) {
+            theaterAt = (theaterAt + step + theaterQueue.size()) % theaterQueue.size();
+            showSkitPage(theaterQueue.get(theaterAt));
+            return;
+        }
         List<GameWord> pool = WordRepo.get(this).wordsFor(AppStore.trainSource(this));
         if (pool.isEmpty()) pool = WordRepo.get(this).builtin();
         int idx = -1;
@@ -857,6 +993,14 @@ public class MainActivity extends Activity {
                 } else {
                     playing = false;
                     play.setText("▶");
+                    // 训练队列里还有下一个词：像刷短视频一样自动接上
+                    if (theaterQueue != null && theaterAt + 1 < theaterQueue.size()) {
+                        advanceTick = () -> {
+                            theaterAt++;
+                            showSkitPage(theaterQueue.get(theaterAt));
+                        };
+                        handler.postDelayed(advanceTick, 1200);
+                    }
                 }
             }
         };
@@ -866,6 +1010,7 @@ public class MainActivity extends Activity {
     private void stopSkit() {
         playing = false;
         if (skitTick != null) { handler.removeCallbacks(skitTick); skitTick = null; }
+        if (advanceTick != null) { handler.removeCallbacks(advanceTick); advanceTick = null; }
     }
 
     /* ---------------- 我的 ---------------- */

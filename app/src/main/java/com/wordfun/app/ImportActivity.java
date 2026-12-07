@@ -117,7 +117,7 @@ public class ImportActivity extends Activity {
         file.setOnClickListener(v -> pickFile());
         card.addView(file);
 
-        Button book = Ui.button(this, "📚 从教材挑选（精通版 / PEP）", PURPLE, WHITE, 15);
+        Button book = Ui.button(this, "📚 从教材挑选（小学精通版 8 册 / 初中 / 高中）", PURPLE, WHITE, 15);
         book.setOnClickListener(v -> showBooks());
         card.addView(book);
 

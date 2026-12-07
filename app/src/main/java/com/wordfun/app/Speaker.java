@@ -4,32 +4,60 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * 全局发音器。三级策略，保证一定有声音：
+ * 全局发音器。四级策略，保证一定有声音：
  *
- * 1. 内置离线语音包（{@link VoicePack}）—— APK 自带音频，不依赖手机系统，
- *    只要词在包里就一定能读，这是主力通道。
- * 2. 系统 TTS —— 只用于「用户自己新导入、包里还没有的词」。
- * 3. 全都不行时，把原因写到状态行里，不再无声无息。
+ * 1. 整句 / 单词的内置离线音频（{@link VoicePack}）—— APK 自带，不依赖手机系统。
+ * 2. 整句没录过时，把句子拆成「常用骨架（it is an）+ 单词」逐段拼着念，
+ *    这样语法题里运行时生成的句子、孩子自己导入的句子也都有声音。
+ * 3. 系统 TTS —— 只用于拼不出来的部分。
+ * 4. 全都不行时把原因写到状态行里，不再无声无息。
  */
 public final class Speaker {
 
     private static Speaker instance;
 
+    /** 常用句子骨架（与 voice4.zip 里合成的短语一一对应，匹配时长的优先）。 */
+    private static final String[] FRAMES = {
+            "nice to meet you", "how old are you", "would you like", "you are welcome",
+            "what about you", "good afternoon", "good evening", "thank you", "excuse me",
+            "good morning", "good night", "see you", "come here", "go there", "very good",
+            "let us", "i like", "i have", "i can", "i want", "my name is", "how are you",
+            "what color", "what time", "a lot of", "i would like", "here you are",
+            "i am sorry", "how much", "look at the", "listen to the", "it is not",
+            "i am not", "do not", "does not", "did not",
+            "it is a", "it is an", "it is the", "this is a", "this is an", "this is the",
+            "there is a", "there is an", "there are", "i am a", "i am an", "he is a",
+            "she is a", "they are", "we are", "you are", "do you", "can you", "is it",
+            "are they", "what is", "where is", "how many", "how old", "in the", "on the",
+            "at the", "to the", "of the", "can i", "may i", "i don't", "i can't",
+            "i'm fine"
+    };
+
     private final Context ctx;
     private final VoicePack voice;
+    private final Handler ui = new Handler(Looper.getMainLooper());
     private TextToSpeech tts;
     private boolean ready = false;       // 系统 TTS 是否就绪
     private boolean engineFail = false;
     private int accent = 0;              // 0 美式 en-US，1 英式 en-GB
     private String pending = null;
     private String ttsStatus = "正在初始化系统语音引擎…";
+
+    /** 逐段拼接朗读用的状态。 */
+    private List<String[]> chain;
+    private int chainAt;
+    private Runnable chainTask;
 
     private Speaker(Context c) {
         this.ctx = c.getApplicationContext();
@@ -105,15 +133,103 @@ public final class Speaker {
         }
     }
 
-    /** 朗读一段文字：先试内置音频，再退系统 TTS。 */
+    /** 朗读一段文字：整句音频 → 短语+单词拼接 → 系统 TTS。 */
     public void say(String text) {
         if (text == null || text.trim().isEmpty()) return;
-        if (voice.play(text, accent)) return;  // 内置音频命中
+        stopChain();
+        if (voice.play(text, accent)) return;          // 整句/单词有内置音频
+        List<String[]> parts = assemble(text);
+        if (parts != null && !parts.isEmpty()) {       // 拆成骨架和单词，逐段念
+            startChain(parts);
+            return;
+        }
         if (!ready) {
-            pending = text;                    // 系统引擎还没起来，等就绪再读
+            pending = text;                            // 系统引擎还没起来，等就绪再读
             return;
         }
         speak(text);
+    }
+
+    /** 这句话能否用内置语音念出来（整句或拼接都算）。 */
+    public boolean canSpeak(String text) {
+        if (text == null || text.trim().isEmpty()) return false;
+        if (voice.has(text, accent) || voice.has(text, accent == 1 ? 0 : 1)) return true;
+        return assemble(text) != null;
+    }
+
+    /**
+     * 把句子拆成「短语 / 单词」序列，每段都必须在语音包里命中，否则返回 null。
+     * 返回的每个元素是 {文本, 后面的停顿毫秒}。
+     */
+    private List<String[]> assemble(String text) {
+        String t = text.trim().replaceAll("\\s+", " ");
+        if (t.isEmpty() || t.length() > 220) return null;
+        String[] toks = t.split(" ");
+        List<String[]> out = new ArrayList<>();
+        int i = 0;
+        while (i < toks.length) {
+            String hit = null;
+            int used = 0;
+            for (int len = Math.min(3, toks.length - i); len >= 1 && hit == null; len--) {
+                StringBuilder sb = new StringBuilder();
+                for (int k = 0; k < len; k++) {
+                    if (k > 0) sb.append(' ');
+                    sb.append(clean(toks[i + k]));
+                }
+                String piece = sb.toString().trim();
+                if (piece.isEmpty()) continue;
+                if (voice.has(piece, accent) || voice.has(piece, accent == 1 ? 0 : 1)) {
+                    // 多词短语必须在骨架表里，避免把两个词硬拼成奇怪的短语
+                    if (len == 1 || isFrame(piece)) { hit = piece; used = len; }
+                }
+            }
+            if (hit == null) return null;
+            out.add(new String[]{hit, String.valueOf(pauseOf(toks[i + used - 1]))});
+            i += used;
+            if (out.size() > 40) return null;          // 太长就不拼了，交给 TTS
+        }
+        return out;
+    }
+
+    private boolean isFrame(String piece) {
+        for (String f : FRAMES) if (f.equals(piece)) return true;
+        return false;
+    }
+
+    /** 去掉标点，语音包里的键是纯单词。 */
+    private String clean(String tok) {
+        return tok == null ? "" : tok.replaceAll("[^A-Za-z'’]", "").replace('’', '\'').toLowerCase(Locale.ROOT);
+    }
+
+    /** 句末停久一点，逗号稍停，其他连读。 */
+    private int pauseOf(String raw) {
+        if (raw == null || raw.isEmpty()) return 90;
+        char c = raw.charAt(raw.length() - 1);
+        if (c == '.' || c == '!' || c == '?') return 260;
+        if (c == ',' || c == ';' || c == ':' || c == '—') return 150;
+        return 95;
+    }
+
+    private void startChain(List<String[]> parts) {
+        chain = parts;
+        chainAt = 0;
+        stepChain();
+    }
+
+    private void stepChain() {
+        if (chain == null) return;
+        if (chainAt >= chain.size()) { chain = null; return; }
+        String[] seg = chain.get(chainAt++);
+        int d = voice.playDuration(seg[0], accent);
+        if (d < 0) d = 300;
+        int gap = 90 + Integer.parseInt(seg[1]);
+        chainTask = this::stepChain;
+        ui.postDelayed(chainTask, Math.min(20000, d + gap));
+    }
+
+    private void stopChain() {
+        if (chainTask != null) { ui.removeCallbacks(chainTask); chainTask = null; }
+        chain = null;
     }
 
     /** 只走内置语音包；用于必须标准发音的场景（如单词卡）。 */
@@ -132,12 +248,14 @@ public final class Speaker {
     }
 
     public void stop() {
+        stopChain();
         voice.stop();
         if (tts != null) tts.stop();
     }
 
     public void shutdown() {
         try {
+            stopChain();
             voice.stop();
             if (tts != null) { tts.stop(); tts.shutdown(); }
         } catch (Throwable ignored) {}

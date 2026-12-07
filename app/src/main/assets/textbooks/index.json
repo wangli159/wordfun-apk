@@ -1,5 +1,5 @@
 {
-  "description": "英语词库：人教精通版小学 8 册 + PEP 小学/初中/高中 20 册 + 托福核心词汇",
+  "description": "英语词库：人教精通版小学 8 册 + 人教版初中/高中 + 托福核心词汇",
   "stages": [
     "primary",
     "junior",
@@ -63,62 +63,6 @@
       "stage": "primary",
       "words": 81,
       "units": 3
-    },
-    {
-      "id": "pep-primary-g3-s1",
-      "title": "人教版小学英语 · 三年级上",
-      "stage": "primary",
-      "words": 64,
-      "units": 4
-    },
-    {
-      "id": "pep-primary-g3-s2",
-      "title": "人教版小学英语 · 三年级下",
-      "stage": "primary",
-      "words": 71,
-      "units": 4
-    },
-    {
-      "id": "pep-primary-g4-s1",
-      "title": "人教版小学英语 · 四年级上",
-      "stage": "primary",
-      "words": 84,
-      "units": 4
-    },
-    {
-      "id": "pep-primary-g4-s2",
-      "title": "人教版小学英语 · 四年级下",
-      "stage": "primary",
-      "words": 104,
-      "units": 4
-    },
-    {
-      "id": "pep-primary-g5-s1",
-      "title": "人教版小学英语 · 五年级上",
-      "stage": "primary",
-      "words": 133,
-      "units": 6
-    },
-    {
-      "id": "pep-primary-g5-s2",
-      "title": "人教版小学英语 · 五年级下",
-      "stage": "primary",
-      "words": 156,
-      "units": 6
-    },
-    {
-      "id": "pep-primary-g6-s1",
-      "title": "人教版小学英语 · 六年级上",
-      "stage": "primary",
-      "words": 147,
-      "units": 6
-    },
-    {
-      "id": "pep-primary-g6-s2",
-      "title": "人教版小学英语 · 六年级下",
-      "stage": "primary",
-      "words": 92,
-      "units": 6
     },
     {
       "id": "pep-junior-g7-s1",

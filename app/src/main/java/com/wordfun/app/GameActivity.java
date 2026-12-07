@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * 十款小游戏。词库统一来自「导入的词 / 教材词 / 内置词」，
+ * 十三款小游戏（含打地鼠双向出题、连连看、字母泡泡）。词库统一来自「导入的词 / 教材词 / 内置词」，
  * 导入一次后所有游戏与针对性训练通用（见 WordRepo 导入时自动切换训练词库）。
  */
 public class GameActivity extends Activity {
@@ -120,6 +120,8 @@ public class GameActivity extends Activity {
             case "bomb": setupBomb(); break;
             case "dictation": setupDictation(); break;
             case "split": setupSplit(); break;
+            case "match": setupMatch(); break;
+            case "bubble": setupBubble(); break;
             default: setupFlip(); break;
         }
     }
@@ -153,8 +155,7 @@ public class GameActivity extends Activity {
         if ("builtin".equals(s)) return "趣味内置词";
         if ("custom".equals(s)) return "我的导入词";
         if ("all".equals(s)) return "全部教材词";
-        if ("jingtong".equals(s)) return "小学 人教精通版";
-        if ("primary".equals(s)) return "小学 PEP";
+        if ("jingtong".equals(s) || "primary".equals(s)) return "小学 人教精通版";
         if ("junior".equals(s)) return "初中新目标";
         if ("senior".equals(s)) return "高中 2019";
         for (WordRepo.Book b : WordRepo.get(this).books()) if (b.id.equals(s)) return b.title;
@@ -626,9 +627,12 @@ public class GameActivity extends Activity {
             grammarFullLine.setOnClickListener(x -> say(full));
             grammarFullLine.setTextColor(ok ? GREEN : INK);
         }
-        // 公布答案时把整句从头读一遍，加深一遍记忆
+        // 公布答案时把整句从头读一遍，加深一遍记忆。
+        // 句子没录过整句音频时会用「短语 + 单词」拼接朗读，所以不会再出现静音。
         sayLater(full, 700);
-        later(() -> { round++; nextGrammar(); }, 5600);
+        // 停留时间按句子长短给足，长的句子也能读完再进下一题
+        long stay = Math.min(13000L, 3600L + full.length() * 110L);
+        later(() -> { round++; nextGrammar(); }, stay);
     }
 
     /* ---------------- 6. 英译汉挑战 ---------------- */
@@ -754,6 +758,8 @@ public class GameActivity extends Activity {
     private List<GameWord> whackChoices;
     private int lives = 3;
     private boolean whackLocked = false;
+    /** true = 本轮汉译英（地鼠身上是英文）；false = 英译汉（地鼠身上是中文）。 */
+    private boolean whackZh2En = false;
     private final List<FrameLayout> whackCells = new ArrayList<>();
     private final List<MoleView> whackMoles = new ArrayList<>();
     private final Set<Integer> whackUp = new HashSet<>();
@@ -772,16 +778,26 @@ public class GameActivity extends Activity {
         whackTarget = three.get(0);
         whackChoices = new ArrayList<>(three);
         Collections.shuffle(whackChoices, RND);
-        setStatus("第 " + round + "/" + total + " 回合 · 找出 “" + whackTarget.word + "” 的意思"
+        // 两种玩法随机混合：英文找中文 / 中文找英文，来回换着练
+        whackZh2En = RND.nextBoolean();
+        String prompt = whackZh2En ? shortMeaning(whackTarget) : whackTarget.word;
+        setStatus("第 " + round + "/" + total + " 回合 · "
+                + (whackZh2En ? "敲中意思是 “" + prompt + "” 的那个单词" : "找出 “" + prompt + "” 的意思")
                 + repeat(" ❤️", Math.max(0, lives)));
 
         LinearLayout c = qcard();
-        TextView tgt = Ui.text(this, whackTarget.word, 32, CORAL);
+        TextView tgt = Ui.text(this, prompt, whackZh2En ? 30 : 32, CORAL);
         tgt.setTypeface(null, Typeface.BOLD);
-        tgt.setOnClickListener(v -> say(whackTarget.word));
+        // 中文出题时不能点读，否则等于把答案念出来了
+        if (!whackZh2En) tgt.setOnClickListener(v -> say(whackTarget.word));
         c.addView(tgt);
-        TextView tip = Ui.text(this, "🔊 点单词听读音 · 地鼠肚皮上是中文意思，敲中对应它的那只", 14, MUTED);
-        tip.setOnClickListener(v -> say(whackTarget.word));
+        TextView way = Ui.text(this, whackZh2En ? "🈶 汉译英" : "🌏 英译汉", 12, PURPLE);
+        way.setTypeface(null, Typeface.BOLD);
+        c.addView(way);
+        TextView tip = Ui.text(this, whackZh2En
+                ? "地鼠肚皮上是英文单词，敲中对应那只就对了"
+                : "🔊 点单词听读音 · 地鼠肚皮上是中文意思，敲中对应它的那只", 14, MUTED);
+        if (!whackZh2En) tip.setOnClickListener(v -> say(whackTarget.word));
         c.addView(tip);
 
         int cols = Math.min(3, Math.max(1, whackChoices.size()));
@@ -798,9 +814,9 @@ public class GameActivity extends Activity {
                 cell.setClipChildren(true);
 
                 // 地鼠全部用 Canvas 自绘：土堆 + 洞口 + 冒出来的地鼠（不依赖 emoji 字体）
-                // 敲之前肚皮上只显示中文意思，敲中/敲错后才揭晓英文
+                // 英译汉时肚皮写中文，汉译英时肚皮写英文；敲完才揭晓另一种语言
                 MoleView mole = new MoleView(this);
-                mole.setLabel(shortMeaning(whackChoices.get(j)));
+                mole.setLabel(whackZh2En ? whackChoices.get(j).word : shortMeaning(whackChoices.get(j)));
                 cell.addView(mole, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -814,6 +830,11 @@ public class GameActivity extends Activity {
         area.removeAllViews();
         area.addView(c);
         startWhackTick();
+    }
+
+    /** 揭晓时显示另一种语言：英译汉亮英文，汉译英亮中文。 */
+    private String whackReveal(GameWord w) {
+        return whackZh2En ? shortMeaning(w) : w.word;
     }
 
     /** 让两只地鼠从洞里冒出来（错开 90ms），其余缩回去。 */
@@ -892,10 +913,10 @@ public class GameActivity extends Activity {
         stopWhackTick();
         GameWord w = whackChoices.get(i);
         MoleView mole = whackMoles.get(i);
-        // 敲完才揭晓英文：先给被敲的这只换字，再把其他冒头的也揭晓，方便对照
-        mole.reveal(w.word);
+        // 敲完才揭晓另一种语言：先给被敲的这只换字，再把其他冒头的也揭晓，方便对照
+        mole.reveal(whackReveal(w));
         for (int k : new ArrayList<>(whackUp))
-            if (k != i && k < whackMoles.size()) whackMoles.get(k).reveal(whackChoices.get(k).word);
+            if (k != i && k < whackMoles.size()) whackMoles.get(k).reveal(whackReveal(whackChoices.get(k)));
         if (w.word.equalsIgnoreCase(whackTarget.word)) {
             correct++;
             Fx.get(this).ok();
@@ -1328,7 +1349,295 @@ public class GameActivity extends Activity {
         area.addView(c);
     }
 
+    /* ---------------- 12. 单词连连看：英文和中文配成一对就消除 ---------------- */
+    private List<GameWord> matchWords = new ArrayList<>();
+    private String[] matchText, matchRef, matchKind;
+    private boolean[] matchDone;
+    private final List<Button> matchBtns = new ArrayList<>();
+    private int matchFirst = -1, matchHits = 0, matchWrong = 0;
+    private boolean matchLock = false;
+
+    private void setupMatch() {
+        correct = 0; round = 1;
+        matchWords = pickDistinct(4);
+        if (matchWords.size() < 2) {
+            matchWords = new ArrayList<>();
+            for (GameWord w : WordRepo.get(this).builtin()) {
+                if (w.meaning != null && !w.meaning.isEmpty() && matchWords.size() < 4) matchWords.add(w);
+            }
+        }
+        List<String[]> cards = new ArrayList<>();
+        for (GameWord w : matchWords) {
+            cards.add(new String[]{"W", w.word, w.word});
+            cards.add(new String[]{"M", shortMeaning(w), w.word});
+        }
+        Collections.shuffle(cards, RND);
+        int n = cards.size();
+        matchText = new String[n]; matchRef = new String[n]; matchKind = new String[n];
+        matchDone = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            matchText[i] = cards.get(i)[1];
+            matchRef[i] = cards.get(i)[2];
+            matchKind[i] = cards.get(i)[0];
+        }
+        total = matchWords.size();
+        matchFirst = -1; matchHits = 0; matchWrong = 0; matchLock = false;
+        setStatus("训练词库：" + sourceName() + " · 把 " + total + " 对英文和中文点在一起");
+        drawMatch();
+    }
+
+    private void drawMatch() {
+        area.removeAllViews();
+        matchBtns.clear();
+        LinearLayout c = qcard();
+        c.addView(Ui.text(this, "🧩 先点一个英文，再点它对应的中文", 18, INK));
+        c.addView(Ui.text(this, "配成一对就消除一对，全部消完就通关", 12, MUTED));
+        int cols = tablet() ? 4 : 2;
+        for (int i = 0; i < matchText.length; i += cols) {
+            LinearLayout row = Ui.row(this);
+            for (int j = i; j < Math.min(i + cols, matchText.length); j++) {
+                final int idx = j;
+                final boolean isWord = "W".equals(matchKind[j]);
+                Button b = new Button(this);
+                b.setText(matchDone[j] ? "✅" : matchText[j]);
+                b.setTextSize(isWord ? 16 : 15);
+                b.setAllCaps(false);
+                b.setTextColor(matchDone[j] ? WHITE : (isWord ? INK : CORAL));
+                b.setEnabled(!matchDone[j] && !matchLock);
+                Ui.round(b, matchDone[j] ? GREEN
+                        : (matchFirst == j ? PURPLE : (isWord ? 0xFFF1EBF8 : 0xFFFFF3DC)), 14);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 74), 1);
+                p.setMargins(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+                b.setLayoutParams(p);
+                b.setOnClickListener(v -> tapMatch(idx, b));
+                row.addView(b);
+                matchBtns.add(b);
+            }
+            c.addView(row);
+        }
+        c.addView(Ui.text(this, "已消 " + matchHits + "/" + total + " 对 · 点错 " + matchWrong + " 次", 12, MUTED));
+        area.addView(c);
+    }
+
+    private void tapMatch(int i, Button b) {
+        if (matchLock || matchDone[i]) return;
+        if (matchFirst == i) {                       // 再点一次取消选择
+            matchFirst = -1;
+            drawMatch();
+            setStatus("已取消选择，重新点吧");
+            return;
+        }
+        if (matchFirst < 0) {
+            matchFirst = i;
+            Ui.round(b, PURPLE, 14);
+            b.setTextColor(WHITE);
+            setStatus("已选 “" + matchText[i] + "”，再点它对应的"
+                    + ("W".equals(matchKind[i]) ? "中文" : "英文"));
+            return;
+        }
+        int a = matchFirst;
+        matchFirst = -1;
+        boolean pair = matchRef[a].equals(matchRef[i]) && !matchKind[a].equals(matchKind[i]);
+        if (pair) {
+            matchDone[a] = true;
+            matchDone[i] = true;
+            matchHits++;
+            Fx.get(this).ok();
+            GameWord w = matchWordOf(matchRef[i]);
+            if (w != null) say(w.word);
+            drawMatch();
+            setStatus("✅ 配对成功！“" + (w == null ? matchRef[i] : w.word + " = " + shortMeaning(w))
+                    + "” · 还剩 " + Math.max(0, total - matchHits) + " 对");
+            if (matchHits >= total) later(() -> finishGame(total, total), 900);
+        } else {
+            matchLock = true;
+            matchWrong++;
+            Fx.get(this).no();
+            Ui.round(b, CORAL, 14);
+            b.setTextColor(WHITE);
+            setStatus("❌ 这两个不是一对，再看看～（点错 " + matchWrong + " 次）");
+            later(() -> { matchLock = false; drawMatch(); }, 780);
+        }
+    }
+
+    private GameWord matchWordOf(String word) {
+        for (GameWord w : matchWords) if (w.word.equalsIgnoreCase(word)) return w;
+        return null;
+    }
+
+    /* ---------------- 13. 字母泡泡：打乱的字母按顺序点出来 ---------------- */
+    private GameWord bubbleWord;
+    private String bubbleAnswer = "";
+    private int bubblePos = 0, bubbleWrong = 0;
+    private FrameLayout bubbleStage;
+    private TextView bubbleSlots;
+    private boolean bubbleAlive = false;
+
+    private void setupBubble() { correct = 0; round = 1; total = AppStore.rounds(this); nextBubble(); }
+
+    /** 找一个 3~9 个字母的词，太长泡泡铺不下。 */
+    private GameWord pickBubbleWord() {
+        List<GameWord> src = new ArrayList<>(pool);
+        Collections.shuffle(src, RND);
+        for (GameWord w : src) {
+            String s = w.word == null ? "" : w.word.replaceAll("[^A-Za-z]", "");
+            if (s.length() >= 3 && s.length() <= 9) return w;
+        }
+        for (GameWord w : WordRepo.get(this).builtin()) {
+            String s = w.word == null ? "" : w.word.replaceAll("[^A-Za-z]", "");
+            if (s.length() >= 3 && s.length() <= 9) return w;
+        }
+        return null;
+    }
+
+    private void nextBubble() {
+        if (round > total) { finishGame(correct, total); return; }
+        bubbleAlive = false;
+        GameWord w = pickBubbleWord();
+        if (w == null) { finishGame(correct, round - 1); return; }
+        bubbleWord = w;
+        bubbleAnswer = w.word.replaceAll("[^A-Za-z]", "").toLowerCase(Locale.US);
+        bubblePos = 0; bubbleWrong = 0;
+        setStatus("第 " + round + "/" + total + " 回合 · 共有 " + bubbleAnswer.length() + " 个字母");
+
+        LinearLayout c = qcard();
+        c.addView(Ui.text(this, "🫧 泡泡里是打乱的字母，按顺序点出这个单词", 13, MUTED));
+        TextView zh = Ui.text(this, "“" + (w.meaning == null || w.meaning.isEmpty() ? w.word : w.meaning) + "”",
+                24, INK);
+        zh.setTypeface(null, Typeface.BOLD);
+        c.addView(zh);
+        bubbleSlots = Ui.text(this, bubbleSlotText(), 28, PURPLE);
+        bubbleSlots.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        bubbleSlots.setLetterSpacing(0.10f);
+        c.addView(bubbleSlots);
+
+        bubbleStage = new FrameLayout(this);
+        bubbleStage.setClipChildren(true);
+        c.addView(bubbleStage, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 300)));
+
+        Button hint = Ui.button(this, "💡 下一个字母是哪个？", 0xFFE4F9F7, INK, 14);
+        hint.setOnClickListener(v -> hintBubble());
+        c.addView(hint);
+
+        area.removeAllViews();
+        area.addView(c);
+        bubbleAlive = true;
+        bubbleStage.post(this::buildBubbles);
+    }
+
+    private String bubbleSlotText() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < bubbleAnswer.length(); i++) {
+            if (i > 0) sb.append(' ');
+            sb.append(i < bubblePos ? Character.toUpperCase(bubbleAnswer.charAt(i)) : '_');
+        }
+        return sb.toString();
+    }
+
+    private int bubbleColor() {
+        int[] palette = {0xFFFFE1E8, 0xFFE1F5FE, 0xFFE8F5E9, 0xFFFFF3DC, 0xFFEDE7F6};
+        return palette[RND.nextInt(palette.length)];
+    }
+
+    private void buildBubbles() {
+        if (!bubbleAlive || bubbleStage == null) return;
+        final int h = bubbleStage.getHeight();
+        final int w = bubbleStage.getWidth();
+        if (h <= 0 || w <= 0) {                       // 还没量好尺寸，等下一次布局
+            bubbleStage.postDelayed(this::buildBubbles, 60);
+            return;
+        }
+        bubbleStage.removeAllViews();
+        List<Character> letters = new ArrayList<>();
+        for (char ch : bubbleAnswer.toCharArray()) letters.add(ch);
+        Collections.shuffle(letters, RND);
+        int size = Ui.dp(this, 52);
+        for (char ch : letters) {
+            final TextView b = new TextView(this);
+            b.setText(String.valueOf(Character.toUpperCase(ch)));
+            b.setTextSize(21);
+            b.setTypeface(null, Typeface.BOLD);
+            b.setGravity(Gravity.CENTER);
+            b.setTextColor(INK);
+            Ui.round(b, bubbleColor(), 26);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(size, size);
+            b.setLayoutParams(p);
+            bubbleStage.addView(b);
+            b.setX(RND.nextInt(Math.max(1, w - size)));
+            final char cc = ch;
+            b.setOnClickListener(v -> tapBubble(b, cc, h, w));
+            floatBubble(b, h, w);
+        }
+    }
+
+    /** 一直在往上飘，飘出顶就回到下面重新来。 */
+    private void floatBubble(final TextView b, final int h, final int w) {
+        if (!bubbleAlive || b.getParent() == null) return;
+        int size = Ui.dp(this, 52);
+        b.setTranslationY(0f);
+        b.setY(h + Ui.dp(this, 6) + RND.nextInt(Ui.dp(this, 40)));
+        if (w > size) b.setX(RND.nextInt(w - size));
+        long dur = 3600 + RND.nextInt(2600);
+        b.animate().translationY(-(h + Ui.dp(this, 36) + size)).setDuration(dur)
+                .setInterpolator(new android.view.animation.LinearInterpolator())
+                .withEndAction(() -> floatBubble(b, h, w)).start();
+    }
+
+    private void tapBubble(TextView b, char c, int h, int w) {
+        if (!bubbleAlive || bubblePos >= bubbleAnswer.length()) return;
+        if (Character.toLowerCase(c) == bubbleAnswer.charAt(bubblePos)) {
+            bubblePos++;
+            Fx.get(this).ok();
+            popBubble(b);
+            if (bubbleSlots != null) bubbleSlots.setText(bubbleSlotText());
+            if (bubblePos >= bubbleAnswer.length()) {
+                correct++;
+                bubbleAlive = false;
+                setStatus("✅ 拼对啦！" + bubbleWord.word + " = "
+                        + (bubbleWord.meaning == null ? "" : bubbleWord.meaning));
+                say(bubbleWord.word);
+                later(() -> { round++; nextBubble(); }, 1500);
+            } else {
+                setStatus("👍 对！下一个是第 " + (bubblePos + 1) + " 个字母");
+            }
+        } else {
+            bubbleWrong++;
+            Fx.get(this).no();
+            Ui.round(b, CORAL, 26);
+            b.setTextColor(WHITE);
+            setStatus("❌ 这个不是第 " + (bubblePos + 1) + " 个字母（点错 " + bubbleWrong + " 次）");
+            b.postDelayed(() -> { Ui.round(b, bubbleColor(), 26); b.setTextColor(INK); }, 260);
+        }
+    }
+
+    private void popBubble(TextView b) {
+        b.setEnabled(false);
+        b.animate().cancel();
+        b.animate().scaleX(1.9f).scaleY(1.9f).alpha(0f).setDuration(240)
+                .withEndAction(() -> {
+                    if (b.getParent() instanceof ViewGroup) ((ViewGroup) b.getParent()).removeView(b);
+                }).start();
+    }
+
+    /** 提示：把下一个要点的泡泡闪一下黄色，不打断飘动。 */
+    private void hintBubble() {
+        if (bubbleStage == null || bubblePos >= bubbleAnswer.length()) return;
+        char need = bubbleAnswer.charAt(bubblePos);
+        String want = String.valueOf(Character.toUpperCase(need));
+        for (int i = 0; i < bubbleStage.getChildCount(); i++) {
+            View v = bubbleStage.getChildAt(i);
+            if (!(v instanceof TextView)) continue;
+            TextView t = (TextView) v;
+            if (!want.equalsIgnoreCase(t.getText().toString())) continue;
+            Ui.round(t, AMBER, 26);
+            t.postDelayed(() -> { Ui.round(t, bubbleColor(), 26); }, 520);
+        }
+        setStatus("💡 下一个字母是 “" + want + "”，找找黄色的泡泡");
+    }
+
     @Override protected void onDestroy() {
+        bubbleAlive = false;
         clearDelayed();
         stopWhackTick();
         stopBomb();
