@@ -338,9 +338,11 @@ public final class WordRepo {
 
     public int addCustom(List<String> words) {
         int added = 0;
+        boolean valid = false;
         for (String raw : words) {
             String w = raw.trim().replaceAll("^[-•\\d.\\s]+", "").trim();
             if (w.isEmpty() || !w.matches("[A-Za-z][A-Za-z' -]{0,39}")) continue;
+            valid = true;
             String key = w.toLowerCase();
             boolean exists = false;
             for (GameWord g : custom) if (g.word.equalsIgnoreCase(w)) { exists = true; break; }
@@ -349,21 +351,23 @@ public final class WordRepo {
             g.custom = true; g.emoji = "✏️"; g.bookTitle = "我的词库";
             custom.add(g); added++;
         }
-        if (added > 0) {
-            saveCustom();
-            AppStore.setTrainSource(ctx, "custom");   // 导入即生效：所有小游戏和训练都用这批词
-        }
+        if (added > 0) saveCustom();
+        // 哪怕这批词全都在词库里了，也把训练词库切到「我的导入词」——
+        // 否则会出现「我选了词、游戏还是内置词」的错觉
+        if (valid) AppStore.setTrainSource(ctx, "custom");
         return added;
     }
 
     /** 导入「单词 + 中文意思」对，供英译汉 / 汉译英针对性训练使用。 */
     public int addCustomPairs(List<String[]> pairs) {
         int added = 0;
+        boolean valid = false;
         for (String[] pair : pairs) {
             if (pair == null || pair.length == 0) continue;
             String w = pair[0] == null ? "" : pair[0].trim()
                     .replaceAll("^[-•\\d.\\s]+", "").trim();
             if (w.isEmpty() || !w.matches("[A-Za-z][A-Za-z' -]{0,39}")) continue;
+            valid = true;
             String meaning = pair.length > 1 && pair[1] != null ? pair[1].trim() : "";
             if (meaning.isEmpty()) meaning = lookup(w);
             boolean exists = false;
@@ -380,10 +384,9 @@ public final class WordRepo {
             g.custom = true; g.emoji = "✏️"; g.bookTitle = "我的词库";
             custom.add(g); added++;
         }
-        if (added > 0) {
-            saveCustom();
-            AppStore.setTrainSource(ctx, "custom");
-        }
+        if (added > 0) saveCustom();
+        // 同上：这批词即使已经在词库里，也要把训练词库指到「我的导入词」
+        if (valid) AppStore.setTrainSource(ctx, "custom");
         return added;
     }
 

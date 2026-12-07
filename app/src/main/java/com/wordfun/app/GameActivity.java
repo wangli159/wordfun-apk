@@ -1232,38 +1232,103 @@ public class GameActivity extends Activity {
 
     /* ---------------- 11. 拆词小工匠：拆开零件再拼回来 ---------------- */
 
-    private void setupSplit() { correct = 0; round = 1; total = AppStore.rounds(this); nextSplit(); }
+    /** 这一轮可拆的词排成的队列：带词缀的先来，其余按字母分块的随后，一轮内不重复。 */
+    private final List<GameWord> splitQueue = new ArrayList<>();
+    private int splitAt = 0, splitSkipped = 0;
+    private String lastSplitWord = "";
 
-    /** 随机找一个拆得出 2 块以上的词，优先能拆出词缀 / 复合词的。 */
-    private GameWord pickSplittable() {
-        List<GameWord> shuffled = new ArrayList<>(pool);
-        Collections.shuffle(shuffled, RND);
-        GameWord fallback = null;
-        int tried = 0;
-        for (GameWord w : shuffled) {
-            if (++tried > 90) break;
-            if (w.word == null || w.word.length() < 4) continue;
-            if (WordBreak.parts(w.word).size() < 2) continue;
-            if (WordBreak.hasAffix(w.word)) return w;
-            if (fallback == null) fallback = w;
+    private void setupSplit() {
+        correct = 0; round = 1; total = AppStore.rounds(this);
+        buildSplitQueue();
+        nextSplit();
+    }
+
+    /**
+     * 把当前训练词库里**所有**拆得动的词都排进队列。
+     *
+     * 旧版只挑「带词缀 / 复合词」的那几个（hasAffix 命中就直接 return），
+     * 所以哪怕导入了上百个词，屏幕上也永远只有那几个带 -er / -ing 的词，
+     * 看着就像「我选的词没同步进来」。现在带词缀的排前面，其余按字母分块的全部跟上。
+     */
+    private void buildSplitQueue() {
+        splitQueue.clear();
+        splitSkipped = 0;
+        lastSplitWord = "";
+        List<GameWord> affix = new ArrayList<>(), chunk = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (GameWord w : pool) {
+            if (w == null || w.word == null) continue;
+            String en = w.word.trim();
+            if (en.isEmpty() || !seen.add(en.toLowerCase())) continue;
+            // 只有单个英文单词能拆：短语（stand up）、带标点的（Good morning!）和
+            // 不到 4 个字母的（cat / bag / pen）拆出来是乱码块，交给「字母拼拼乐」
+            if (!en.matches("[A-Za-z]+") || en.length() < 4
+                    || WordBreak.parts(en).size() < 2) { splitSkipped++; continue; }
+            if (WordBreak.hasAffix(en)) affix.add(w); else chunk.add(w);
         }
-        return fallback;
+        Collections.shuffle(affix, RND);
+        Collections.shuffle(chunk, RND);
+        splitQueue.addAll(affix);
+        splitQueue.addAll(chunk);
+        splitAt = 0;
+        if (splitQueue.isEmpty()) {
+            // 整批词都太短：退到教材词兜底，并在界面上把原因写清楚
+            List<GameWord> backup = new ArrayList<>();
+            Set<String> picked = new HashSet<>();
+            for (GameWord w : WordRepo.get(this).allTextbook()) {
+                String en = w.word == null ? "" : w.word.trim();
+                if (en.matches("[A-Za-z]+") && en.length() >= 4
+                        && WordBreak.parts(en).size() >= 2 && picked.add(en.toLowerCase()))
+                    backup.add(w);
+            }
+            Collections.shuffle(backup, RND);
+            splitQueue.addAll(backup);
+            splitSkipped = pool.size();
+        }
+    }
+
+    /** 队列里的下一个词；一圈用完就重新洗牌，避免总是同几个词打头。 */
+    private GameWord nextInSplitQueue() {
+        if (splitQueue.isEmpty()) return null;
+        if (splitAt >= splitQueue.size()) {
+            Collections.shuffle(splitQueue, RND);
+            splitAt = 0;
+            if (splitQueue.size() > 1
+                    && splitQueue.get(0).word.equalsIgnoreCase(lastSplitWord)) {
+                Collections.swap(splitQueue, 0, 1);
+            }
+        }
+        GameWord pick = splitQueue.get(splitAt++);
+        lastSplitWord = pick.word == null ? "" : pick.word;
+        return pick;
     }
 
     private void nextSplit() {
         if (round > total) { finishGame(correct, total); return; }
         answered = false;
-        GameWord target = pickSplittable();
-        if (target == null) { finishGame(correct, round - 1); return; }
+        GameWord target = nextInSplitQueue();
+        if (target == null) {
+            setStatus("这批词里没有拆得动的词（至少 4 个字母才拆得开）· 去词库换一批试试");
+            finishGame(correct, round - 1);
+            return;
+        }
 
         final String word = target.word;
         final List<WordBreak.Part> parts = WordBreak.parts(word);
         if (parts.size() < 2) { finishGame(correct, round - 1); return; }
 
-        setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题");
+        setStatus("第 " + round + "/" + total + " 题 · 答对 " + correct + " 题 · 本批可拆 "
+                + splitQueue.size() + " 词");
 
         LinearLayout c = qcard();
         c.addView(Ui.text(this, "✂️ 按顺序点零件，把这个单词拼出来", 13, MUTED));
+        if (!WordBreak.hasAffix(word)) {
+            c.addView(Ui.text(this, "（这个词没有前缀后缀，按字母分块拼，重点记拼写顺序）", 11, MUTED));
+        }
+        if (splitSkipped > 0) {
+            c.addView(Ui.text(this, "（本批词里有 " + splitSkipped
+                    + " 个太短或带空格标点、拆不动，已自动跳过；这类短词去「字母拼拼乐」练）", 11, MUTED));
+        }
 
         TextView big = Ui.text(this, word, 32, INK);
         big.setTypeface(null, Typeface.BOLD);
@@ -1353,6 +1418,17 @@ public class GameActivity extends Activity {
             feed.setText("第一个是 “" + parts.get(placed[0]).text + "”");
         });
         c.addView(tip);
+
+        if (splitQueue.size() > 1) {
+            Button skip = Ui.button(this, "⏭ 这个词不熟，换一个（不算错）", 0xFFF7F3FA, MUTED, 13);
+            skip.setOnClickListener(v -> {
+                if (answered) return;
+                answered = true;
+                round++;                       // 跳过也算一题，避免无限刷
+                nextSplit();
+            });
+            c.addView(skip);
+        }
 
         area.removeAllViews();
         area.addView(c);
