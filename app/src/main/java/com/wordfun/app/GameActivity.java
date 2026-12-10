@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -1575,7 +1576,8 @@ public class GameActivity extends Activity {
             b.setText(gridText[i]);
             boolean en = gridEn[i];
             String t = gridText[i] == null ? "" : gridText[i];
-            b.setTextSize(en ? (t.length() > 10 ? 10 : (t.length() > 7 ? 12 : 14)) : 12);
+            // 按格子宽度自动缩字号：dictionary / surprised 这类长词也不会被切掉
+            fitLinkText(b, t, en ? 15 : 13, Ui.dp(this, gridCellW - 8));
             b.setTextColor(sel ? WHITE : (en ? INK : CORAL));
             int bg = i == wrongIdx ? CORAL : (sel ? PURPLE : (en ? 0xFFF1EBF8 : 0xFFFFF3DC));
             Ui.round(b, bg, 12);
@@ -1583,6 +1585,18 @@ public class GameActivity extends Activity {
         if (linkCounter != null) {
             linkCounter.setText("已连 " + Math.max(0, total - linkLeft) + "/" + total
                     + " 对 · 点错 " + linkWrong + " 次");
+        }
+    }
+
+    /** 把牌上的字缩到放得下为止（最小 8sp），长单词不会被截断。 */
+    private void fitLinkText(Button b, String t, float baseSp, int maxPx) {
+        b.setTextSize(baseSp);
+        for (int i = 0; i < 22; i++) {
+            float px = b.getPaint().measureText(t);
+            if (px <= maxPx) break;
+            float now = b.getPaint().getTextSize();
+            if (now <= Ui.dp(this, 8)) break;
+            b.setTextSize(TypedValue.COMPLEX_UNIT_PX, now * 0.92f);
         }
     }
 
