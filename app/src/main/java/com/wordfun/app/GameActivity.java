@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * 十三款小游戏（含打地鼠双向出题、连连看、字母泡泡）。词库统一来自「导入的词 / 教材词 / 内置词」，
+ * 十四款小游戏（含打地鼠双向出题、连线连连看、字母泡泡、单词射击场）。词库统一来自「导入的词 / 教材词 / 内置词」，
  * 导入一次后所有游戏与针对性训练通用（见 WordRepo 导入时自动切换训练词库）。
  */
 public class GameActivity extends Activity {
@@ -122,6 +122,7 @@ public class GameActivity extends Activity {
             case "split": setupSplit(); break;
             case "match": setupMatch(); break;
             case "bubble": setupBubble(); break;
+            case "shoot": setupShoot(); break;
             default: setupFlip(); break;
         }
     }
@@ -1444,120 +1445,416 @@ public class GameActivity extends Activity {
         area.addView(c);
     }
 
-    /* ---------------- 12. 单词连连看：英文和中文配成一对就消除 ---------------- */
-    private List<GameWord> matchWords = new ArrayList<>();
-    private String[] matchText, matchRef, matchKind;
-    private boolean[] matchDone;
-    private final List<Button> matchBtns = new ArrayList<>();
-    private int matchFirst = -1, matchHits = 0, matchWrong = 0;
-    private boolean matchLock = false;
+    /* ---------------- 12. 单词连连看：连线消除（最多拐两个弯） ---------------- */
+    private String[] gridKey, gridText;
+    private boolean[] gridEn;
+    private int gridRows = 4, gridCols = 4, gridCellW, gridCellH;
+    private int linkLeft, linkWrong, selR = -1, selC = -1, wrongIdx = -1;
+    private final List<Button> linkBtns = new ArrayList<>();
+    private final java.util.Map<String, GameWord> linkWords = new java.util.HashMap<>();
+    private LinkView linkOverlay;
+    private TextView linkCounter;
+    private boolean linkLock = false;
 
     private void setupMatch() {
-        correct = 0; round = 1;
-        matchWords = pickDistinct(4);
-        if (matchWords.size() < 2) {
-            matchWords = new ArrayList<>();
-            for (GameWord w : WordRepo.get(this).builtin()) {
-                if (w.meaning != null && !w.meaning.isEmpty() && matchWords.size() < 4) matchWords.add(w);
+        gridRows = 4;
+        gridCols = tablet() ? 6 : 4;
+        int pairs = gridRows * gridCols / 2;
+        List<GameWord> ws = pickDistinct(pairs);
+        if (ws.size() < 2) {
+            ws = new ArrayList<>();
+            for (GameWord w : WordRepo.get(this).builtin())
+                if (w.meaning != null && !w.meaning.isEmpty()) {
+                    ws.add(w);
+                    if (ws.size() >= pairs) break;
+                }
+        }
+        pairs = ws.size();
+        total = pairs;
+        correct = 0; round = 1; linkLeft = pairs; linkWrong = 0;
+        selR = selC = -1; wrongIdx = -1; linkLock = false;
+
+        linkWords.clear();
+        List<String> keys = new ArrayList<>(), texts = new ArrayList<>();
+        List<Boolean> ens = new ArrayList<>();
+        for (GameWord w : ws) {
+            String k = w.word.toLowerCase(Locale.US);
+            linkWords.put(k, w);
+            keys.add(k); texts.add(w.word); ens.add(true);
+            keys.add(k); texts.add(shortMeaning(w)); ens.add(false);
+        }
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < keys.size(); i++) order.add(i);
+        Collections.shuffle(order, RND);
+
+        int cells = gridRows * gridCols;
+        gridKey = new String[cells];
+        gridText = new String[cells];
+        gridEn = new boolean[cells];
+        for (int i = 0; i < cells; i++) {
+            gridText[i] = "";
+            if (i < order.size()) {
+                int k = order.get(i);
+                gridKey[i] = keys.get(k);
+                gridText[i] = texts.get(k);
+                gridEn[i] = ens.get(k);
             }
         }
-        List<String[]> cards = new ArrayList<>();
-        for (GameWord w : matchWords) {
-            cards.add(new String[]{"W", w.word, w.word});
-            cards.add(new String[]{"M", shortMeaning(w), w.word});
-        }
-        Collections.shuffle(cards, RND);
-        int n = cards.size();
-        matchText = new String[n]; matchRef = new String[n]; matchKind = new String[n];
-        matchDone = new boolean[n];
-        for (int i = 0; i < n; i++) {
-            matchText[i] = cards.get(i)[1];
-            matchRef[i] = cards.get(i)[2];
-            matchKind[i] = cards.get(i)[0];
-        }
-        total = matchWords.size();
-        matchFirst = -1; matchHits = 0; matchWrong = 0; matchLock = false;
-        setStatus("训练词库：" + sourceName() + " · 把 " + total + " 对英文和中文点在一起");
-        drawMatch();
+        setStatus("训练词库：" + sourceName() + " · 连完 " + total + " 对就通关");
+        drawLinkBoard();
     }
 
-    private void drawMatch() {
+    private void drawLinkBoard() {
         area.removeAllViews();
-        matchBtns.clear();
-        LinearLayout c = qcard();
-        c.addView(Ui.text(this, "🧩 先点一个英文，再点它对应的中文", 18, INK));
-        c.addView(Ui.text(this, "配成一对就消除一对，全部消完就通关", 12, MUTED));
-        int cols = tablet() ? 4 : 2;
-        for (int i = 0; i < matchText.length; i += cols) {
+        linkBtns.clear();
+        LinearLayout card = qcard();
+        card.addView(Ui.text(this, "🧩 点两张牌：英文和它的中文是一对", 16, INK));
+        card.addView(Ui.text(this, "连线最多拐两个弯，不能穿过别的牌；卡住会自动帮你重排", 11, MUTED));
+
+        int screenDp = getResources().getConfiguration().screenWidthDp;
+        int contentDp = screenDp - 2 * pad() - 34;
+        if (contentDp < 200) contentDp = 200;
+        gridCellW = Math.max(46, contentDp / gridCols);
+        gridCellH = Math.max(50, Math.round(gridCellW * 0.92f));
+
+        FrameLayout board = new FrameLayout(this);
+        LinearLayout grid = Ui.col(this);
+        for (int r = 0; r < gridRows; r++) {
             LinearLayout row = Ui.row(this);
-            for (int j = i; j < Math.min(i + cols, matchText.length); j++) {
-                final int idx = j;
-                final boolean isWord = "W".equals(matchKind[j]);
+            for (int c = 0; c < gridCols; c++) {
+                final int rr = r, cc = c;
                 Button b = new Button(this);
-                b.setText(matchDone[j] ? "✅" : matchText[j]);
-                b.setTextSize(isWord ? 16 : 15);
                 b.setAllCaps(false);
-                b.setTextColor(matchDone[j] ? WHITE : (isWord ? INK : CORAL));
-                b.setEnabled(!matchDone[j] && !matchLock);
-                Ui.round(b, matchDone[j] ? GREEN
-                        : (matchFirst == j ? PURPLE : (isWord ? 0xFFF1EBF8 : 0xFFFFF3DC)), 14);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 74), 1);
-                p.setMargins(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
-                b.setLayoutParams(p);
-                b.setOnClickListener(v -> tapMatch(idx, b));
-                row.addView(b);
-                matchBtns.add(b);
+                b.setPadding(0, 0, 0, 0);
+                b.setOnClickListener(v -> tapLink(rr, cc));
+                row.addView(b, new LinearLayout.LayoutParams(
+                        Ui.dp(this, gridCellW), Ui.dp(this, gridCellH)));
+                linkBtns.add(b);
             }
-            c.addView(row);
+            grid.addView(row, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, gridCellH)));
         }
-        c.addView(Ui.text(this, "已消 " + matchHits + "/" + total + " 对 · 点错 " + matchWrong + " 次", 12, MUTED));
-        area.addView(c);
+        int bw = Ui.dp(this, gridCellW * gridCols), bh = Ui.dp(this, gridCellH * gridRows);
+        board.addView(grid, new FrameLayout.LayoutParams(bw, bh));
+        linkOverlay = new LinkView(this);
+        board.addView(linkOverlay, new FrameLayout.LayoutParams(bw, bh));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(bw, bh);
+        bp.gravity = Gravity.CENTER_HORIZONTAL;
+        bp.topMargin = Ui.dp(this, 6);
+        card.addView(board, bp);
+
+        linkCounter = Ui.text(this, "", 12, MUTED);
+        card.addView(linkCounter);
+
+        Button mix = Ui.button(this, "🔀 重排剩下的牌", 0xFFF2EDFF, INK, 13);
+        mix.setOnClickListener(v -> {
+            if (linkLock || linkLeft <= 0) return;
+            reshuffle();
+            paintCells();
+            setStatus("已经重新排过啦，再来找一对");
+        });
+        card.addView(mix);
+
+        area.addView(card);
+        paintCells();
     }
 
-    private void tapMatch(int i, Button b) {
-        if (matchLock || matchDone[i]) return;
-        if (matchFirst == i) {                       // 再点一次取消选择
-            matchFirst = -1;
-            drawMatch();
-            setStatus("已取消选择，重新点吧");
+    /** 刷新每张牌的文字、配色、选中/点错状态。 */
+    private void paintCells() {
+        for (int i = 0; i < linkBtns.size() && i < gridKey.length; i++) {
+            Button b = linkBtns.get(i);
+            boolean used = gridKey[i] == null;
+            boolean sel = selR >= 0 && i == selR * gridCols + selC;
+            if (used) {
+                b.setText("");
+                b.setEnabled(false);
+                b.setBackgroundColor(0x00000000);
+                continue;
+            }
+            b.setEnabled(!linkLock);
+            b.setText(gridText[i]);
+            boolean en = gridEn[i];
+            String t = gridText[i] == null ? "" : gridText[i];
+            b.setTextSize(en ? (t.length() > 10 ? 10 : (t.length() > 7 ? 12 : 14)) : 12);
+            b.setTextColor(sel ? WHITE : (en ? INK : CORAL));
+            int bg = i == wrongIdx ? CORAL : (sel ? PURPLE : (en ? 0xFFF1EBF8 : 0xFFFFF3DC));
+            Ui.round(b, bg, 12);
+        }
+        if (linkCounter != null) {
+            linkCounter.setText("已连 " + Math.max(0, total - linkLeft) + "/" + total
+                    + " 对 · 点错 " + linkWrong + " 次");
+        }
+    }
+
+    private void tapLink(int r, int c) {
+        if (linkLock) return;
+        int idx = r * gridCols + c;
+        if (idx < 0 || idx >= gridKey.length || gridKey[idx] == null) return;
+
+        if (selR == r && selC == c) {
+            selR = selC = -1;
+            paintCells();
+            setStatus("已取消选择");
             return;
         }
-        if (matchFirst < 0) {
-            matchFirst = i;
-            Ui.round(b, PURPLE, 14);
-            b.setTextColor(WHITE);
-            setStatus("已选 “" + matchText[i] + "”，再点它对应的"
-                    + ("W".equals(matchKind[i]) ? "中文" : "英文"));
+        if (selR < 0) {
+            selR = r; selC = c;
+            paintCells();
+            // 只读英文牌：点中文牌就报英文，等于把答案念出来了
+            if (gridEn[idx]) {
+                GameWord gw = linkWords.get(gridKey[idx]);
+                if (gw != null) say(gw.word);
+            }
+            setStatus("选中 “" + gridText[idx] + "”，再点它的另一半");
             return;
         }
-        int a = matchFirst;
-        matchFirst = -1;
-        boolean pair = matchRef[a].equals(matchRef[i]) && !matchKind[a].equals(matchKind[i]);
-        if (pair) {
-            matchDone[a] = true;
-            matchDone[i] = true;
-            matchHits++;
-            Fx.get(this).ok();
-            GameWord w = matchWordOf(matchRef[i]);
-            if (w != null) say(w.word);
-            drawMatch();
-            setStatus("✅ 配对成功！“" + (w == null ? matchRef[i] : w.word + " = " + shortMeaning(w))
-                    + "” · 还剩 " + Math.max(0, total - matchHits) + " 对");
-            if (matchHits >= total) later(() -> finishGame(total, total), 900);
-        } else {
-            matchLock = true;
-            matchWrong++;
+
+        int firstIdx = selR * gridCols + selC;
+        int r1 = selR, c1 = selC;
+        selR = selC = -1;
+
+        boolean sameKey = gridKey[firstIdx] != null && gridKey[firstIdx].equals(gridKey[idx]);
+        boolean sameKind = gridEn[firstIdx] == gridEn[idx];
+        if (!sameKey || sameKind) {
+            linkWrong++;
+            wrongIdx = idx;
             Fx.get(this).no();
-            Ui.round(b, CORAL, 14);
-            b.setTextColor(WHITE);
-            setStatus("❌ 这两个不是一对，再看看～（点错 " + matchWrong + " 次）");
-            later(() -> { matchLock = false; drawMatch(); }, 780);
+            setStatus("❌ 这两个不是一对（点错 " + linkWrong + " 次）");
+            paintCells();
+            clearWrongLater();
+            return;
         }
+
+        List<int[]> path = findPath(r1, c1, r, c);
+        if (path == null) {
+            wrongIdx = idx;
+            Fx.get(this).no();
+            setStatus("这两个是一对，但中间被挡住了 —— 先连别的，或点「🔀 重排」");
+            paintCells();
+            clearWrongLater();
+            return;
+        }
+
+        linkOverlay.show(path, Ui.dp(this, gridCellW), Ui.dp(this, gridCellH));
+        GameWord w = linkWords.get(gridKey[firstIdx]);
+        gridKey[firstIdx] = null;
+        gridKey[idx] = null;
+        correct++;
+        linkLeft--;
+        Fx.get(this).ok();
+        if (w != null) say(w.word);
+        setStatus("✅ 连上了：" + (w == null ? "" : w.word + " = " + shortMeaning(w))
+                + " · 还剩 " + linkLeft + " 对");
+        linkLock = true;
+        paintCells();
+
+        later(() -> {
+            linkLock = false;
+            if (linkLeft <= 0) { finishGame(total, total); return; }
+            if (!hasMove()) {
+                reshuffle();
+                setStatus("没有能连的了，已经帮你重排一遍");
+            }
+            paintCells();
+        }, 520);
     }
 
-    private GameWord matchWordOf(String word) {
-        for (GameWord w : matchWords) if (w.word.equalsIgnoreCase(word)) return w;
+    private void clearWrongLater() {
+        handler.postDelayed(() -> {
+            wrongIdx = -1;
+            paintCells();
+        }, 420);
+    }
+
+    /** 某个格子是不是空的（越界也算不空，避免连线绕出棋盘）。 */
+    private boolean emptyCell(int r, int c) {
+        if (r < 0 || c < 0 || r >= gridRows || c >= gridCols) return false;
+        return gridKey[r * gridCols + c] == null;
+    }
+
+    /** 两点同行或同列，且中间全是空位（端点本身不看）。 */
+    private boolean clearBetween(int r1, int c1, int r2, int c2) {
+        if (r1 == r2) {
+            int a = Math.min(c1, c2), b = Math.max(c1, c2);
+            for (int c = a + 1; c < b; c++) if (!emptyCell(r1, c)) return false;
+            return true;
+        }
+        if (c1 == c2) {
+            int a = Math.min(r1, r2), b = Math.max(r1, r2);
+            for (int r = a + 1; r < b; r++) if (!emptyCell(r, c1)) return false;
+            return true;
+        }
+        return false;
+    }
+
+    /** 找一条最多拐两个弯的折线，返回 {行, 列} 序列；连不上返回 null。 */
+    private List<int[]> findPath(int r1, int c1, int r2, int c2) {
+        if (r1 == r2 && c1 == c2) return null;
+
+        // 0 个弯
+        if ((r1 == r2 || c1 == c2) && clearBetween(r1, c1, r2, c2))
+            return pathOf(new int[]{r1, c1}, new int[]{r2, c2});
+
+        // 1 个弯
+        if (emptyCell(r1, c2) && clearBetween(r1, c1, r1, c2) && clearBetween(r1, c2, r2, c2))
+            return pathOf(new int[]{r1, c1}, new int[]{r1, c2}, new int[]{r2, c2});
+        if (emptyCell(r2, c1) && clearBetween(r1, c1, r2, c1) && clearBetween(r2, c1, r2, c2))
+            return pathOf(new int[]{r1, c1}, new int[]{r2, c1}, new int[]{r2, c2});
+
+        // 2 个弯：先走到一个空点 P，再从 P 走一个拐到终点
+        for (int pr = 0; pr < gridRows; pr++) {
+            for (int pc = 0; pc < gridCols; pc++) {
+                if (!emptyCell(pr, pc)) continue;
+                if (!clearBetween(r1, c1, pr, pc)) continue;
+                for (int qr = 0; qr < gridRows; qr++) {
+                    for (int qc = 0; qc < gridCols; qc++) {
+                        if (!emptyCell(qr, qc)) continue;
+                        if (!clearBetween(pr, pc, qr, qc)) continue;
+                        if (!clearBetween(qr, qc, r2, c2)) continue;
+                        return pathOf(new int[]{r1, c1}, new int[]{pr, pc},
+                                new int[]{qr, qc}, new int[]{r2, c2});
+                    }
+                }
+            }
+        }
         return null;
+    }
+
+    /** 去掉重复点和共线的中间点，线才好看。 */
+    private List<int[]> pathOf(int[]... pts) {
+        List<int[]> out = new ArrayList<>();
+        for (int[] p : pts) {
+            if (!out.isEmpty()) {
+                int[] last = out.get(out.size() - 1);
+                if (last[0] == p[0] && last[1] == p[1]) continue;
+            }
+            out.add(p);
+        }
+        for (int i = out.size() - 2; i >= 1; i--) {
+            int[] a = out.get(i - 1), b = out.get(i), c = out.get(i + 1);
+            if ((a[0] == b[0] && b[0] == c[0]) || (a[1] == b[1] && b[1] == c[1]))
+                out.remove(i);
+        }
+        return out;
+    }
+
+    /** 剩下的牌里还有没有能连的一对。 */
+    private boolean hasMove() {
+        for (int i = 0; i < gridKey.length; i++) {
+            if (gridKey[i] == null) continue;
+            for (int j = i + 1; j < gridKey.length; j++) {
+                if (gridKey[j] == null) continue;
+                if (!gridKey[i].equals(gridKey[j])) continue;
+                if (gridEn[i] == gridEn[j]) continue;
+                if (findPath(i / gridCols, i % gridCols, j / gridCols, j % gridCols) != null)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /** 把剩下的牌在原位置里重新洗一遍。 */
+    private void reshuffle() {
+        List<int[]> pos = new ArrayList<>();
+        List<String> keys = new ArrayList<>(), texts = new ArrayList<>();
+        List<Boolean> ens = new ArrayList<>();
+        for (int i = 0; i < gridKey.length; i++) {
+            if (gridKey[i] == null) continue;
+            pos.add(new int[]{i / gridCols, i % gridCols});
+            keys.add(gridKey[i]);
+            texts.add(gridText[i]);
+            ens.add(gridEn[i]);
+        }
+        if (pos.isEmpty()) return;
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < keys.size(); i++) order.add(i);
+        Collections.shuffle(order, RND);
+        for (int i = 0; i < pos.size(); i++) {
+            int k = order.get(i);
+            int idx = pos.get(i)[0] * gridCols + pos.get(i)[1];
+            gridKey[idx] = keys.get(k);
+            gridText[idx] = texts.get(k);
+            gridEn[idx] = ens.get(k);
+        }
+        selR = selC = -1;
+    }
+
+    /* ---------------- 14. 单词射击场：打中写着正确答案的气球 ---------------- */
+    private ShootView shootView;
+    private boolean shootZh2En = true;
+    private GameWord shootTarget;
+
+    private void setupShoot() {
+        correct = 0; round = 1; total = AppStore.rounds(this);
+        nextShoot();
+    }
+
+    private void nextShoot() {
+        if (round > total) { finishGame(correct, total); return; }
+        answered = false;
+        shootZh2En = RND.nextBoolean();          // 英译汉 / 汉译英 混合出题
+        List<GameWord> three = pickDistinct(3);
+        if (three.size() < 2) { finishGame(correct, round - 1); return; }
+
+        final GameWord target = three.get(0);
+        shootTarget = target;
+        final String[] labels = new String[three.size()];
+        final String[] keys = new String[three.size()];
+        for (int i = 0; i < three.size(); i++) {
+            GameWord w = three.get(i);
+            keys[i] = w.word;
+            labels[i] = shootZh2En ? shortMeaning(w) : w.word;
+        }
+
+        setStatus("第 " + round + "/" + total + " 回合 · " + (shootZh2En ? "英译汉" : "汉译英")
+                + " · 打中写着「" + (shootZh2En ? shortMeaning(target) : target.word) + "」的气球");
+
+        LinearLayout card = qcard();
+        TextView big = Ui.text(this, shootZh2En ? target.word : shortMeaning(target), 30, CORAL);
+        big.setTypeface(null, Typeface.BOLD);
+        big.setGravity(Gravity.CENTER);
+        big.setOnClickListener(v -> say(target.word));
+        card.addView(big);
+
+        TextView tip = Ui.text(this, shootZh2En
+                ? "🔊 点单词听读音 · 打中写着它中文意思的那只气球"
+                : "打中写着它英文单词的那只气球（点上面先听一遍）", 13, MUTED);
+        tip.setGravity(Gravity.CENTER);
+        tip.setOnClickListener(v -> say(target.word));
+        card.addView(tip);
+
+        shootView = new ShootView(this);
+        card.addView(shootView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, tablet() ? 430 : 360)));
+
+        area.removeAllViews();
+        area.addView(card);
+
+        shootView.setListener(this::onShootResult);
+        shootView.post(() -> shootView.setTargets(
+                ShootView.build(labels, keys, 0, round)));
+    }
+
+    /** 子弹打中后：判对错、报答案、下一回合。 */
+    private void onShootResult(boolean ok, String key) {
+        if (answered) return;
+        answered = true;
+        GameWord target = shootTarget;
+        if (target == null) return;
+        String ans = target.word + (target.meaning == null || target.meaning.isEmpty()
+                ? "" : " = " + shortMeaning(target));
+        if (ok) {
+            correct++;
+            Fx.get(this).ok();
+            setStatus("✅ 命中！" + ans);
+            say(target.word);
+            later(() -> { round++; nextShoot(); }, 1500);
+        } else {
+            Fx.get(this).no();
+            setStatus("❌ 打错了 “" + key + "” · 正确答案是 " + ans);
+            say(target.word);
+            later(() -> { round++; nextShoot(); }, 2100);
+        }
     }
 
     /* ---------------- 13. 字母泡泡：打乱的字母按顺序点出来 ---------------- */

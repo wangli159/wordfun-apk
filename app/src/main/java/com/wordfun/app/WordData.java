@@ -51,6 +51,7 @@ public final class WordData {
         new GameDef("spell", "字母拼拼乐", "🔤", "打乱字母排排好", 0xFFA78BFA),
         new GameDef("grammar", "语法小侦探", "🕵️", "找答案，读整句", 0xFFFFD166),
         new GameDef("whack", "单词打地鼠", "🔨", "英汉互译，敲中就跑不掉", 0xFFF472B6),
+        new GameDef("shoot", "单词射击场", "🎯", "打中写着正确答案的气球", 0xFF38BDF8),
         new GameDef("e2c", "英译汉挑战", "🌏", "看英文，选中文意思", 0xFF60A5FA),
         new GameDef("c2e", "汉译英挑战", "🈶", "看中文，选英文单词", 0xFF34D399),
         new GameDef("flash", "闪电记忆", "⚡", "看一眼就藏起来", 0xFFFFA94D),

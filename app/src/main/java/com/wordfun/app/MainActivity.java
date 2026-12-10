@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
         TextView h = Ui.text(this, "快乐学，玩着就记住啦！", isTablet() ? 26 : 22, WHITE);
         h.setGravity(Gravity.LEFT); h.setTypeface(null, Typeface.BOLD);
         hero.addView(h);
-        TextView sub = Ui.text(this, "教材 + 托福 1 万词 · 13 款小游戏 · 内置离线发音", 12, WHITE);
+        TextView sub = Ui.text(this, "教材 + 托福 1 万词 · 14 款小游戏 · 内置离线发音", 12, WHITE);
         sub.setGravity(Gravity.LEFT);
         hero.addView(sub);
         Button start = Ui.button(this, "开始背单词 →", WHITE, CORAL, 14);
